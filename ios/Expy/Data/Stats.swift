@@ -8,6 +8,9 @@ struct Stats {
     var days = 1
     var avgPerDay: Double { spent / Double(max(days, 1)) }
     var categories: [CategoryTotal] = []
+    /// Spent on others; never part of `spent`.
+    var othersSpent = 0.0
+    var othersCategories: [CategoryTotal] = []
     var buckets: [Bucket] = []
     var top: [Entry] = []
 }

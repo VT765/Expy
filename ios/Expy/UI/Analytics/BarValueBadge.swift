@@ -9,8 +9,8 @@ struct BarValueBadge: View {
         Text(Fmt.compact(total))
             .font(.app(11, .bold))
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Capsule().fill(.white))
-            .foregroundStyle(.black)
+            .background(Capsule().fill(Theme.accent))
+            .foregroundStyle(Theme.onAccent)
             .opacity(visible ? 1 : 0)
     }
 }

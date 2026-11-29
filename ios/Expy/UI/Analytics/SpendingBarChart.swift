@@ -1,11 +1,14 @@
 import Charts
 import SwiftUI
 
-/// Spending per bucket with a daily-budget rule; tap a bar for its value.
+/// Spending per day, week or month, with the budget for one bar as a dashed
+/// rule. With nothing tapped the headline names the peak; tap a bar for its
+/// value. Bars over their share of the budget turn red (with a legend icon).
 struct SpendingBarChart: View {
     let buckets: [Bucket]
-    let kind: PeriodKind
-    let dailyBudget: Double?
+    let granularity: ChartGranularity
+    /// The period's budget for one day; nil without a budget.
+    let budgetPerDay: Double?
     @Binding var selectedBar: Date?
 
     private var selected: Bucket? {
@@ -13,43 +16,71 @@ struct SpendingBarChart: View {
         return buckets.first { selectedBar >= $0.start && selectedBar < $0.end }
     }
 
-    private var labelEvery: Int {
-        buckets.count <= 12 ? 1 : buckets.count <= 31 ? 5 : Int((Double(buckets.count) / 6).rounded(.up))
+    /// Bars are categories (one per bucket, keyed by position), so each bar
+    /// sits exactly on its own label whatever the grouping.
+    private func key(_ i: Int) -> String { "b\(i)" }
+
+    private var selectedKey: Binding<String?> {
+        Binding(get: { selected.flatMap { s in buckets.firstIndex { $0.id == s.id } }.map(key) },
+                set: { k in selectedBar = k.flatMap { k in buckets.indices.first { key($0) == k } }.map { buckets[$0].start } })
     }
 
-    private var unit: Calendar.Component { buckets.count > 45 || kind == .year ? .month : .day }
+    private var peak: Bucket? { buckets.max { $0.total < $1.total }.flatMap { $0.total > 0 ? $0 : nil } }
+
+    /// Budget for a typical bar: a day, a week or an average month.
+    private var barBudget: Double? {
+        guard let budgetPerDay, budgetPerDay > 0 else { return nil }
+        return switch granularity {
+        case .day: budgetPerDay
+        case .week: budgetPerDay * 7
+        case .month: budgetPerDay * 365.25 / 12
+        }
+    }
+
+    private var labelEvery: Int {
+        let fits = switch granularity {
+        case .day: 7
+        case .week: 6
+        case .month: 12
+        }
+        return max(1, Int((Double(buckets.count) / Double(fits)).rounded(.up)))
+    }
 
     var body: some View {
         let sel = selected
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(sel?.long ?? "Tap a bar for details").font(.tFootnote).foregroundStyle(Theme.sub)
-                Text(sel.map { Fmt.money($0.total) } ?? " ").font(.tHeadline)
+                Text(sel?.long ?? peak.map { "Highest · \($0.long)" } ?? "No spending")
+                    .font(.tFootnote).foregroundStyle(Theme.sub)
+                    .contentTransition(.opacity)
+                Text(Fmt.money((sel ?? peak)?.total ?? 0)).font(.tHeadline)
+                    .contentTransition(.numericText())
             }
+            .accessibilityElement(children: .combine)
             Chart {
-                ForEach(buckets) { b in
-                    BarMark(x: .value("Period", b.start, unit: unit), y: .value("Spent", b.total), width: barWidth)
+                ForEach(Array(buckets.enumerated()), id: \.element.id) { i, b in
+                    BarMark(x: .value("Period", key(i)), y: .value("Spent", b.total), width: barWidth)
                         .cornerRadius(4, style: .continuous)
                         .foregroundStyle(color(for: b, selected: sel))
                         .annotation(position: .top, spacing: 4) { BarValueBadge(total: b.total, visible: sel?.id == b.id) }
                         .accessibilityLabel(b.long)
-                        .accessibilityValue(isOver(b) ? "\(Fmt.money(b.total)), over daily budget" : Fmt.money(b.total))
+                        .accessibilityValue(isOver(b) ? "\(Fmt.money(b.total)), over budget" : Fmt.money(b.total))
                 }
-                if let dailyBudget, dailyBudget > 0 {
-                    // A threshold, so dashed; neutral ink, since the line itself isn't good or bad.
-                    RuleMark(y: .value("Daily budget", dailyBudget))
+                if let barBudget {
+                    // A threshold, so dashed; neutral, since the line itself isn't good or bad.
+                    RuleMark(y: .value("Budget", barBudget))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                         .foregroundStyle(Theme.sub)
                         .accessibilityHidden(true)
                 }
             }
-            .chartXSelection(value: $selectedBar)
-            .excludedFromPageSwipe()
+            .chartXSelection(value: selectedKey)
             .chartXAxis {
-                AxisMarks(values: buckets.enumerated().filter { $0.offset % labelEvery == 0 }.map(\.element.start)) { v in
-                    AxisValueLabel {
-                        if let d = v.as(Date.self), let b = buckets.first(where: { $0.start == d }) {
-                            Text(b.short).font(.app(10)).foregroundStyle(Theme.sub)
+                // A category axis labels every bar, so thin them out here.
+                AxisMarks { v in
+                    if let k = v.as(String.self), let i = buckets.indices.first(where: { key($0) == k }), i % labelEvery == 0 {
+                        AxisValueLabel(collisionResolution: .disabled) {
+                            Text(axisLabel(buckets[i])).font(.app(10)).foregroundStyle(Theme.sub).fixedSize()
                         }
                     }
                 }
@@ -62,11 +93,11 @@ struct SpendingBarChart: View {
                     }
                 }
             }
-            .frame(height: 170)
+            .frame(height: 180)
             // Legend below the plot, so labels never sit on the bars.
-            if let dailyBudget, dailyBudget > 0, unit == .day {
+            if let barBudget {
                 HStack(spacing: 16) {
-                    ReferenceLineKey(title: "Daily budget \(Fmt.money(dailyBudget.rounded()))", dashed: true)
+                    ReferenceLineKey(title: "\(budgetName) \(Fmt.money(barBudget.rounded()))", dashed: true)
                     if buckets.contains(where: isOver) {
                         Label("Over budget", systemImage: "exclamationmark.triangle.fill")
                             .font(.tFootnote).foregroundStyle(Theme.sub)
@@ -77,15 +108,33 @@ struct SpendingBarChart: View {
         }
     }
 
-    /// At most 24 pt wide; thinner when there are many bars.
+    private var budgetName: String {
+        switch granularity {
+        case .day: "Daily budget"
+        case .week: "Weekly budget"
+        case .month: "Monthly budget"
+        }
+    }
+
+    private func axisLabel(_ b: Bucket) -> String {
+        if granularity == .day && buckets.count <= 7 { return b.start.formatted(.dateTime.weekday(.abbreviated)) }
+        if granularity == .month && buckets.count > 12 { return b.start.formatted(.dateTime.month(.narrow)) }
+        return b.short
+    }
+
+    /// Wide bars when there are few, thinner when there are many.
     private var barWidth: MarkDimension { buckets.count <= 12 ? .fixed(20) : .ratio(0.62) }
 
-    private func isOver(_ b: Bucket) -> Bool { (dailyBudget ?? 0) > 0 && b.total > (dailyBudget ?? 0) && unit == .day }
+    /// Over the budget for this bar's own number of days (a clipped week counts its days only).
+    private func isOver(_ b: Bucket) -> Bool {
+        guard let budgetPerDay, budgetPerDay > 0 else { return false }
+        return b.total > budgetPerDay * Double(Periods.days(b.start, b.end))
+    }
 
-    /// Over-budget days wear the status red (with the legend's icon); a tap
-    /// highlights one bar in white and mutes the rest.
+    /// Over-budget bars wear the status red (with the legend's icon); a tap
+    /// highlights one bar and mutes the rest.
     private func color(for b: Bucket, selected: Bucket?) -> Color {
-        if let selected { return selected.id == b.id ? .white : Theme.chartMuted }
-        return isOver(b) ? Theme.danger : Theme.sub
+        if let selected { return selected.id == b.id ? Theme.highlight : Theme.chartMuted }
+        return isOver(b) ? Theme.danger : Theme.highlight.opacity(0.85)
     }
 }

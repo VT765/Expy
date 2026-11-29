@@ -14,7 +14,7 @@ struct StatementReviewRow: View {
                    action: toggleInclude)
                 .labelStyle(.iconOnly)
                 .font(.app(22))
-                .foregroundStyle(row.include ? .white : Theme.faint)
+                .foregroundStyle(row.include ? Theme.ink : Theme.faint)
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel("Include \(row.source.narration)")
                 .accessibilityAddTraits(row.include ? .isSelected : [])
@@ -34,7 +34,7 @@ struct StatementReviewRow: View {
                     .accessibilityLabel("Category: \(category?.name ?? "Other")")
                     if row.duplicate {
                         Label("Possible duplicate", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color(hex: "#FFB340"))
+                            .foregroundStyle(Theme.warning)
                     }
                 }
                 .font(.app(12)).foregroundStyle(Theme.sub)
@@ -42,7 +42,7 @@ struct StatementReviewRow: View {
             Spacer(minLength: 6)
             Text((row.source.isCredit ? "+" : "−") + Fmt.money(row.source.amount))
                 .font(.app(15, .bold)).monospacedDigit()
-                .foregroundStyle(row.source.isCredit ? Theme.positive : .white)
+                .foregroundStyle(row.source.isCredit ? Theme.positive : Theme.ink)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .opacity(row.include ? 1 : 0.5)

@@ -1,5 +1,4 @@
 import AppIntents
-import SwiftData
 
 /// Bank accounts and cash exposed to Shortcuts/Siri.
 struct AccountEntity: AppEntity {

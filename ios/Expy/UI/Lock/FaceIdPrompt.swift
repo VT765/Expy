@@ -16,10 +16,10 @@ struct FaceIdPrompt: View {
                     Text("Tap to unlock with \(biometryName)").font(.tBody).foregroundStyle(Theme.sub)
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
             .padding(.top, 30)
             Button("Use PIN", action: usePin)
-                .font(.tBodySemibold).foregroundStyle(.white)
+                .font(.tBodySemibold).foregroundStyle(Theme.ink)
                 .frame(width: 160, height: 48)
                 .background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
                 .padding(.top, 40)

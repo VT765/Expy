@@ -5,7 +5,7 @@ struct RowPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.overlay {
             RoundedRectangle(cornerRadius: Theme.cardRadius)
-                .fill(.white.opacity(configuration.isPressed ? 0.06 : 0))
+                .fill(Theme.edge.opacity(configuration.isPressed ? 0.06 : 0))
         }
     }
 }

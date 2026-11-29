@@ -1,27 +1,52 @@
 import SwiftUI
 
-/// "How much?" and the big rupee amount.
+/// "How much?", today's spending, and the big rupee amount. Digits come
+/// from the in-app number pad below the form; empty shows a faint "0".
+/// While the note (or the amount for others) is being typed, tapping the
+/// amount puts that keyboard away so the pad comes back.
 struct AmountHeader: View {
-    let model: TapModel
+    @Bindable var model: TapModel
+    /// Puts away the system keyboard, bringing the number pad back.
+    let showPad: () -> Void
+    /// Opens the insights drawer.
+    let openInsights: () -> Void
+
+    private var isEmpty: Bool { model.amount.isEmpty }
 
     var body: some View {
-        let shown = AmountInput.display(model.amount)
-        let size = shown.count > 10 ? 32.0 : shown.count > 7 ? 38 : 46
-        VStack(spacing: 2) {
-            Text(model.isTransfer ? "How much to move?" : model.credit ? "How much came in?" : "How much?").font(.app(13)).foregroundStyle(Theme.sub)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text((model.credit && model.value > 0 ? "+" : "") + "₹").font(.app(size, .bold)).accessibilityHidden(true)
-                Text(shown)
-                    .font(.app(size, .bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(value: model.value))
-                    .animation(.snappy(duration: 0.18), value: model.amount)
+        VStack(spacing: 8) {
+            VStack(spacing: 2) {
+                Text(model.isTransfer ? "How much to move?" : model.credit ? "How much came in?" : "How much?")
+                    .font(.app(13, .medium))
+                    .foregroundStyle(Theme.sub)
+                TodaySpentLine(open: openInsights)
             }
-            .scaleEffect(model.savePulse ? 0.9 : 1)
-            .opacity(model.savePulse ? 0 : 1)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(Fmt.money(model.value))
+            Button(action: showPad) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text((model.credit && model.value > 0 ? "+" : "") + "₹")
+                        .font(.app(30, .semibold))
+                        .foregroundStyle(isEmpty ? Theme.faint : Theme.sub)
+                    Text(isEmpty ? "0" : AmountInput.display(model.amount))
+                        .font(.app(56, .bold))
+                        .foregroundStyle(isEmpty ? Theme.faint : Theme.ink)
+                        .lineLimit(1)
+                        // Long amounts shrink smoothly instead of jumping between sizes.
+                        .minimumScaleFactor(0.45)
+                        // Only the digits that change roll, not the whole number.
+                        .contentTransition(.numericText())
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, Theme.gutter)
+                .animation(.snappy(duration: 0.2), value: model.amount)
+                .scaleEffect(model.savePulse ? 0.92 : 1)
+                .opacity(model.savePulse ? 0 : 1)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Amount \(Fmt.money(model.value))")
+            .accessibilityHint("Type it on the number pad below")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

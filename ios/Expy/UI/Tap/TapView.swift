@@ -1,8 +1,11 @@
 import SwiftData
 import SwiftUI
 
-/// Quick add: "How much?", big amount, category chips (or "To" accounts for a
-/// transfer), date pills, note, account + Credit/Transfer, numpad, Save.
+/// Home: "How much?" and the big amount, Debit | Credit | Transfer, category
+/// chips (or "To" accounts), dates, account + Me | Others (with the amount
+/// for others once Others is picked), note, the number pad, then Save.
+/// The amount is typed on the in-app pad, which is always there except
+/// while the note (or amount for others) has the system keyboard up.
 struct TapView: View {
     @Query(filter: #Predicate<ExpenseCategory> { $0.deletedAt == nil }, sort: \ExpenseCategory.order)
     private var categories: [ExpenseCategory]
@@ -12,19 +15,48 @@ struct TapView: View {
     @AppStorage("lastCreditCategory") private var creditCategoryId = "inc_salary"
     @AppStorage("lastTransferTo") private var toAccountId = ""
     @State private var model = TapModel()
+    @FocusState private var noteFocused: Bool
+    @FocusState private var othersFocused: Bool
+    /// Empty space under the form, filled by the insights drawer's peek.
+    @State private var freeSpace: CGFloat = 0
+    /// Height of the page above the tab bar, to size the number pad's keys.
+    @State private var pageHeight: CGFloat = 0
+    /// Bumped by "Today: ₹X" to open the insights drawer fully.
+    @State private var insightsRequest = 0
 
-    // Vertical layout measured from the reference (iPhone 15 Pro, points below
-    // the status bar). GeometryReader is needed to scale gaps and keys down on
-    // shorter screens.
-    private static let referenceHeight = 711.0
+    /// The pad gives way to the system keyboard while a text field is typed in.
+    private var showsPad: Bool { !noteFocused && !othersFocused }
+    /// Free space under the form while the share row is hidden, and that
+    /// row's height: what the pad has to give up to make room for it.
+    @State private var slack: CGFloat = 0
+    @State private var othersRowHeight: CGFloat = 68
+
+    /// Keys as tall as the screen allows: 46 pt on most iPhones, smaller on
+    /// short ones. While the amount-for-others row is open, the keys shrink
+    /// by just enough to fit it, so nothing slides under the Dynamic Island
+    /// or the tab bar.
+    private var keyHeight: Double {
+        let full: Double = pageHeight >= 700 ? 46 : pageHeight >= 620 ? 42 : 38
+        guard model.showsOthersAmount else { return full }
+        let missing = max(0, othersRowHeight - max(0, slack - 8))
+        return max(32, full - (Double(missing) / 4).rounded(.up))
+    }
+
+
 
     /// Credit shows the credit categories; debit (and transfer) the expense ones.
-    private var shownCategories: [ExpenseCategory] { categories.filter { $0.isCredit == model.credit } }
+    /// Most-used first (last 60 days).
+    private var shownCategories: [ExpenseCategory] { model.byUsage(categories.filter { $0.isCredit == model.credit }) }
     private var selected: ExpenseCategory? {
         let id = model.credit ? creditCategoryId : categoryId
         return shownCategories.first { $0.id == id } ?? shownCategories.first
     }
     private var selectedAccount: Account? { accounts.first { $0.id == accountId } ?? accounts.first }
+    /// The note's guessed category, offered as a chip when it isn't already selected.
+    private var suggestion: ExpenseCategory? {
+        guard let p = model.prediction, p.confidence >= CategoryPrediction.suggest, p.categoryId != selected?.id else { return nil }
+        return shownCategories.first { $0.id == p.categoryId }
+    }
     /// Transfer destination: the last one used, else the first other account.
     private var toAccount: Account? {
         let others = accounts.filter { $0.id != selectedAccount?.id }
@@ -32,52 +64,108 @@ struct TapView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let k = min(1, geo.size.height / Self.referenceHeight)
-            VStack(spacing: 0) {
-                AmountHeader(model: model).frame(height: 90 * k)
-                Rectangle().fill(Theme.well).frame(height: 1).padding(.horizontal, Theme.gutter)
-                Group {
-                    if model.isTransfer {
-                        TransferTargetRow(accounts: accounts, fromId: selectedAccount?.id, selectedId: toAccount?.id, select: selectTarget)
-                    } else {
-                        CategoryChipsRow(categories: shownCategories, selectedId: selected?.id, select: selectCategory)
-                    }
-                }
-                .padding(.top, 39 * k)
-                DatePillsRow(model: model).padding(.top, 29 * k)
-                NoteRow(model: model, recentNotes: model.recentNotes(categoryId: model.isTransfer ? Defaults.transferCategoryId : selected?.id))
-                    .frame(height: 24).padding(.top, 10 * k)
-                AccountKindRow(accounts: accounts, accountId: $accountId, selected: selectedAccount, model: model)
-                    .padding(.top, 22 * k)
-                // Keys take whatever height is left, so Save never runs under the tab bar.
-                GeometryReader { pad in
-                    NumPad(keyHeight: min(63, max(40, (pad.size.height - 18) / 4)),
-                           onKey: model.press, onBackspace: model.backspace, onClear: model.clear)
-                        .padding(.horizontal, 16)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                }
-                .frame(maxHeight: 63 * 4 + 18)
-                .padding(.top, 10 * k)
-                PrimaryButton(title: model.justSaved ? "Saved" : "Save", icon: model.justSaved ? "checkmark" : nil, action: save)
-                    .disabled(!model.canSave(from: selectedAccount, to: toAccount) && !model.justSaved)
-                    .allowsHitTesting(!model.justSaved)
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 20 * k)
-                    .padding(.bottom, 14)
-            }
+        VStack(spacing: 0) {
+            form
+                // Swipe up from the free space (where there's room), or tap "Today: ₹X", for insights.
+                .overlay { InsightsDrawerHost(freeSpace: freeSpace, openRequest: insightsRequest) }
+            // Rises above the system keyboard (keyboard avoidance), so Save is always one tap away.
+            PrimaryButton(title: model.justSaved ? "Saved" : "Save", icon: model.justSaved ? "checkmark" : nil, action: save)
+                .disabled(!model.canSave(from: selectedAccount, to: toAccount) && !model.justSaved)
+                .allowsHitTesting(!model.justSaved)
+                .padding(.horizontal, Theme.gutter)
+                .padding(.vertical, 10)
         }
-        .background(Theme.canvas)
-        // Fixed-height keypad: allow larger text, but not sizes that would overflow keys.
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { pageHeight = $0 })
+        // Tapping empty space puts the system keyboard away, bringing the pad back.
+        .background { Theme.canvas.ignoresSafeArea().onTapGesture(perform: dismissKeyboard) }
+        // Everything has to fit above the keyboard: allow larger text, within reason.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .onReceive(NotificationCenter.default.publisher(for: .prefillEntry)) { n in
             if let p = n.object as? Prefill { applyPrefill(p) }
         }
         .onAppear(perform: appeared)
+        .onDisappear(perform: dismissKeyboard)
+        .onChange(of: model.amount) { _, _ in model.amountEdited() }
+        .onChange(of: model.note) { _, _ in model.noteChanged() }
+        .onChange(of: model.othersAmount) { _, _ in model.othersAmountEdited() }
+        .onChange(of: model.kind) { _, _ in model.kindChanged() }
+        .onChange(of: model.prediction) { _, p in autoSelect(p) }
     }
 
+    /// Everything above Save, with the free space at the bottom measured for the drawer.
+    private var form: some View {
+        VStack(spacing: 0) {
+            AmountHeader(model: model, showPad: dismissKeyboard, openInsights: openInsights).frame(height: 128)
+            KindPicker(kind: $model.kind, allowsTransfer: accounts.count > 1)
+                .padding(.horizontal, Theme.gutter)
+            Group {
+                if model.isTransfer {
+                    TransferTargetRow(accounts: accounts, fromId: selectedAccount?.id, selectedId: toAccount?.id, select: selectTarget)
+                } else {
+                    CategoryChipsRow(categories: shownCategories, selectedId: selected?.id, select: selectCategory)
+                }
+            }
+            .padding(.top, 14)
+            DatePillsRow(model: model).padding(.top, 10)
+            HStack(spacing: 10) {
+                if !accounts.isEmpty {
+                    AccountMenu(accounts: accounts, accountId: $accountId, selected: selectedAccount, isTransfer: model.isTransfer)
+                }
+                Spacer(minLength: 0)
+                if model.kind == .expense {
+                    MeOthersToggle(forOthers: model.forOthers, set: model.setForOthers)
+                }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 6)
+            if model.showsOthersAmount {
+                OthersAmountField(model: model, focused: $othersFocused)
+                    .padding(.top, 8)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { othersRowHeight = $0 })
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            NoteRow(model: model, recentNotes: model.recentNotes(categoryId: model.isTransfer ? Defaults.transferCategoryId : selected?.id),
+                    suggestion: suggestion, acceptSuggestion: acceptSuggestion, focused: $noteFocused)
+                .padding(.top, 10)
+            if showsPad {
+                AmountPad(model: model, keyHeight: keyHeight)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 4)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            Spacer(minLength: 8)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { h in
+                    freeSpace = h
+                    // Only the layout without the share row says how much room there is to spare.
+                    if !model.showsOthersAmount && showsPad { slack = h }
+                })
+        }
+        .animation(.snappy(duration: 0.25), value: model.showsOthersAmount)
+        .animation(.snappy(duration: 0.25), value: showsPad)
+        .onChange(of: model.showsOthersAmount) { _, shown in if !shown { othersFocused = false } }
+    }
+
+    /// A chip tap: from now on guesses only suggest.
     private func selectCategory(_ id: String) {
+        model.markCategoryPicked()
+        setCategory(id)
+    }
+
+    private func setCategory(_ id: String) {
         if model.credit { creditCategoryId = id } else { categoryId = id }
+    }
+
+    /// Picks a confident guess, unless you've chosen a category yourself.
+    private func autoSelect(_ p: CategoryPrediction?) {
+        guard let p, p.confidence >= CategoryPrediction.autoSelect, !model.categoryPicked,
+              shownCategories.contains(where: { $0.id == p.categoryId }) else { return }
+        withAnimation(.snappy) { setCategory(p.categoryId) }
+    }
+
+    private func acceptSuggestion() {
+        guard let suggestion else { return }
+        Haptics.selection()
+        selectCategory(suggestion.id)
     }
     private func selectTarget(_ id: String) { toAccountId = id }
 
@@ -89,6 +177,17 @@ struct TapView: View {
     private func applyPrefill(_ p: Prefill) {
         if let id = model.apply(p, categories: categories) { selectCategory(id) }
     }
+
+    private func dismissKeyboard() {
+        noteFocused = false
+        othersFocused = false
+    }
+
+    private func openInsights() {
+        dismissKeyboard()
+        insightsRequest += 1
+    }
+
 
     private func appeared() {
         if let p = Prefill.pending {

@@ -16,10 +16,10 @@ struct OptionList<T: Hashable>: View {
                     choose(value)
                 } label: {
                     HStack {
-                        Text(label).foregroundStyle(.white)
+                        Text(label).foregroundStyle(Theme.ink)
                         Spacer()
                         if value == selected {
-                            Image(systemName: "checkmark").foregroundStyle(.white).accessibilityLabel("Selected")
+                            Image(systemName: "checkmark").foregroundStyle(Theme.ink).accessibilityLabel("Selected")
                         }
                     }
                 }

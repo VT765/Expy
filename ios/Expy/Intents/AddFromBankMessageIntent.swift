@@ -20,21 +20,26 @@ struct AddFromBankMessageIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
         guard let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            BankMessageLog.record("No message received: set the action's Message to Shortcut Input")
             return .result(value: "", dialog: "No message received. In the automation, set Message to Shortcut Input.")
         }
         guard let parsed = BankMessageParser.parse(message) else {
+            BankMessageLog.record("Not a completed transaction, nothing added")
             return .result(value: "", dialog: "Not a bank transaction, nothing added.")
         }
         let inbox = ReviewInbox.shared
         guard let s = inbox.suggestion(from: parsed) else {
+            BankMessageLog.record("Already handled (same reference number), skipped")
             return .result(value: "", dialog: "Already in Expy.")
         }
         let what = "\(s.kind == .credit ? "+" : "")\(Fmt.money(s.amount))\(s.note.isEmpty ? "" : (s.kind == .credit ? " from " : " to ") + s.note)"
         if UserDefaults.standard.bool(forKey: ReviewInbox.autoLogKey) && !s.possibleDuplicate && s.accountId != nil {
             inbox.accept(s)
+            BankMessageLog.record("Logged straight to History: \(what)")
             return .result(value: what, dialog: "Logged \(what)")
         }
         inbox.add(s)
+        BankMessageLog.record("Added to review: \(what)")
         Notifier.post(id: "review-\(s.id.uuidString)", title: "Review in Expy", body: "\(what). Tap to add it.")
         return .result(value: what, dialog: "Added \(what) to review")
     }

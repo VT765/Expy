@@ -1,5 +1,4 @@
 import AppIntents
-import SwiftData
 
 /// Categories exposed to Shortcuts/Siri.
 struct CategoryEntity: AppEntity {

@@ -26,6 +26,12 @@ struct FilterSheet: View {
 
                     TitledGroup(title: "Type") {
                         Pills(options: [(nil, "All"), (TransactionKind.expense, "Debits"), (.credit, "Credits"), (.transfer, "Transfers")], selection: $draft.kind)
+                        Picker("Spent for", selection: $draft.forWhom) {
+                            Text("All").tag(ForWhom?.none)
+                            Text("Me").tag(Optional(ForWhom.me))
+                            Text("Others").tag(Optional(ForWhom.others))
+                        }
+                        .pickerStyle(.segmented)
                     }
 
                     if !accounts.isEmpty {

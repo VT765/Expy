@@ -2,13 +2,15 @@ import SwiftUI
 
 /// Spent | Received | View (by day / by category).
 struct HistorySummaryCard: View {
+    /// My spending only.
     let spent: Double
     let received: Double
+    let othersSpent: Double
     @Binding var grouping: String
 
     var body: some View {
         HStack(spacing: 0) {
-            SummaryStat(label: "Spent", value: Fmt.money(spent), color: .white)
+            SummaryStat(label: othersSpent > 0 ? "My spending" : "Spent", value: Fmt.money(spent), color: Theme.ink)
             Rectangle().fill(Theme.well).frame(width: 0.5, height: 30)
             SummaryStat(label: "Received", value: Fmt.money(received), color: Theme.positive)
             Rectangle().fill(Theme.well).frame(width: 0.5, height: 30)
@@ -24,7 +26,7 @@ struct HistorySummaryCard: View {
                         Text(grouping == "day" ? "Day" : "Category").font(.app(15, .bold)).lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down").font(.app(10, .bold)).accessibilityHidden(true)
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.ink)
                     .frame(minHeight: 44, alignment: .leading)
                 }
                 .accessibilityLabel("Group by \(grouping == "day" ? "day" : "category")")

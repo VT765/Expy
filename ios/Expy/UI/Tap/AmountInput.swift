@@ -11,6 +11,17 @@ enum AmountInput {
         return current.count >= 9 ? current : current + key
     }
 
+    /// Cleans whatever the keyboard (or a paste) produced with the same rules
+    /// as typing one key at a time: digits and one point, ≤ 9 rupee digits,
+    /// ≤ 2 paise digits, no leading zeros. A comma counts as the decimal
+    /// point only when there's no point ("12,5"); otherwise it's grouping.
+    static func sanitized(_ raw: String) -> String {
+        let text = raw.contains(".") ? raw.replacing(",", with: "") : raw.replacing(",", with: ".")
+        return text.reduce("") { current, ch in
+            ch == "." || ch.isASCII && ch.isNumber ? press(current, String(ch)) : current
+        }
+    }
+
     /// "1234567.5" → "12,34,567.5" (keeps a trailing "." or zeros as typed).
     static func display(_ current: String) -> String {
         if current.isEmpty { return "0" }

@@ -1,9 +1,9 @@
 import Foundation
 import SwiftData
 
-typealias Entry = SchemaV4.Entry
+typealias Entry = SchemaV6.Entry
 
-extension SchemaV4 {
+extension SchemaV6 {
     /// One expense, credit or transfer. Transfers move money from
     /// `accountId` to `toAccountId` and have no category.
     @Model
@@ -23,11 +23,25 @@ extension SchemaV4 {
         var toAccountId: String?
         /// The recurring rule that created this entry, if any.
         var recurringRuleId: String?
+        /// Spent on someone else (who goes in the note). Kept out of "My spending".
+        var forOthers: Bool = false
+        /// Who a share is for (expenses for others) or who paid you back
+        /// (settlements). Nil = not assigned to anyone.
+        var personId: String?
+        /// Shared by the two halves of a split (my part and theirs).
+        var splitId: String?
+        /// A credit that is someone paying you back: it lowers what they owe
+        /// and lands in the account, but isn't income.
+        var settlement: Bool = false
 
         init(id: String = "tx_\(UUID().uuidString.lowercased())", kind: TransactionKind, amountPaise: Int, categoryId: String,
              note: String = "", date: Date, accountId: String? = nil, toAccountId: String? = nil, recurringRuleId: String? = nil,
-             createdAt: Date = .now, updatedAt: Date = .now, deletedAt: Date? = nil) {
+             forOthers: Bool = false, personId: String? = nil, splitId: String? = nil, settlement: Bool = false, createdAt: Date = .now, updatedAt: Date = .now, deletedAt: Date? = nil) {
             self.id = id
+            self.forOthers = forOthers
+            self.personId = personId
+            self.splitId = splitId
+            self.settlement = settlement
             self.kindRaw = kind.rawValue
             self.amountPaise = amountPaise
             self.categoryId = categoryId
@@ -47,7 +61,15 @@ extension SchemaV4 {
         }
 
         var isCredit: Bool { kind == .credit }
+        /// Money someone paid you back (see `settlement`).
+        var isSettlement: Bool { kind == .credit && settlement }
+        /// A credit that counts as money received (not a repayment).
+        var isIncome: Bool { kind == .credit && !settlement }
         var isTransfer: Bool { kind == .transfer }
+        /// An expense that counts as my spending.
+        var isMySpending: Bool { kind == .expense && !forOthers }
+        /// An expense spent on someone else.
+        var isForOthers: Bool { kind == .expense && forOthers }
 
         /// Rupees.
         var amount: Double {
@@ -55,11 +77,12 @@ extension SchemaV4 {
             set { amountPaise = Money.paise(newValue) }
         }
 
-        /// Effect on spending in paise: expenses add, credits subtract, transfers don't count.
+        /// Effect on my spending in paise: my expenses add, credits subtract;
+        /// transfers, money spent on others and repayments don't count.
         var spendPaise: Int {
             switch kind {
-            case .expense: amountPaise
-            case .credit: -amountPaise
+            case .expense: forOthers ? 0 : amountPaise
+            case .credit: settlement ? 0 : -amountPaise
             case .transfer: 0
             }
         }

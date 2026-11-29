@@ -1,9 +1,9 @@
 import Foundation
 import SwiftData
 
-typealias RecurringRule = SchemaV4.RecurringRule
+typealias RecurringRule = SchemaV6.RecurringRule
 
-extension SchemaV4 {
+extension SchemaV6 {
     /// Rent, a subscription or an EMI: creates an entry on `nextDate`, then
     /// advances by `frequency`, until `endDate` (inclusive) if set.
     @Model

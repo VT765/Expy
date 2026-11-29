@@ -12,8 +12,8 @@ final class DataStore {
         context = Persistence.container.mainContext
         context.autosaveEnabled = true
         seedIfNeeded()
-        // Leftover login token from the server-sync era.
-        Keychain.set(nil as Data?, for: "jwt")
+        // Photo icons no category uses any more (a converted category keeps its file for undo).
+        CategoryIconStore.prune(keeping: Set(fetch(ExpenseCategory.self).compactMap(\.imageFile)))
     }
 
     // MARK: - Lookups
@@ -33,6 +33,7 @@ final class DataStore {
     func category(_ id: String) -> ExpenseCategory? { fetch(ExpenseCategory.self, #Predicate { $0.id == id }).first }
     func budget(_ id: String) -> Budget? { fetch(Budget.self, #Predicate { $0.id == id }).first }
     func recurringRule(_ id: String) -> RecurringRule? { fetch(RecurringRule.self, #Predicate { $0.id == id }).first }
+    func person(_ id: String) -> Person? { fetch(Person.self, #Predicate { $0.id == id }).first }
 
     /// Live categories of one kind, in their order.
     func categories(_ kind: TransactionKind) -> [ExpenseCategory] {
@@ -63,6 +64,7 @@ final class DataStore {
         save()
         BudgetAlerts.shared.scheduleCheck()
         CloudBackup.shared.scheduleBackup()
+        WidgetSync.shared.refresh()
     }
 
     // MARK: - Entries
@@ -70,20 +72,29 @@ final class DataStore {
     /// Logs an expense, credit or transfer. Amounts are rupees, stored as paise.
     @discardableResult
     func addEntry(kind: TransactionKind, amount: Double, categoryId: String, note: String, date: Date,
-                  accountId: String? = nil, toAccountId: String? = nil, recurringRuleId: String? = nil) -> Entry {
+                  accountId: String? = nil, toAccountId: String? = nil, recurringRuleId: String? = nil,
+                  forOthers: Bool = false, personId: String? = nil, splitId: String? = nil, settlement: Bool = false) -> Entry {
         let now = Date.now
         let e = Entry(kind: kind, amountPaise: Money.paise(amount), categoryId: categoryId,
                       note: note.trimmingCharacters(in: .whitespacesAndNewlines), date: date, accountId: accountId,
                       toAccountId: kind == .transfer ? toAccountId : nil, recurringRuleId: recurringRuleId,
-                      createdAt: now, updatedAt: now)
+                      forOthers: kind == .expense && forOthers,
+                      personId: (kind == .expense && forOthers) || (kind == .credit && settlement) ? personId : nil,
+                      splitId: splitId, settlement: kind == .credit && settlement, createdAt: now, updatedAt: now)
         context.insert(e)
         commit()
         return e
     }
 
     func updateEntry(_ e: Entry, kind: TransactionKind, amount: Double, categoryId: String, note: String, date: Date,
-                     accountId: String?, toAccountId: String? = nil) {
+                     accountId: String?, toAccountId: String? = nil, forOthers: Bool? = nil, personId: String?? = nil) {
         e.kind = kind
+        if let forOthers { e.forOthers = forOthers }
+        if let personId { e.personId = personId }
+        if kind != .expense { e.forOthers = false }
+        if kind != .credit { e.settlement = false }
+        // Only a share for others or a repayment belongs to a person.
+        if !e.isForOthers && !e.isSettlement { e.personId = nil }
         e.amount = amount
         e.categoryId = categoryId
         e.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -98,13 +109,30 @@ final class DataStore {
     @discardableResult
     func duplicateEntry(_ e: Entry) -> Entry {
         addEntry(kind: e.kind, amount: e.amount, categoryId: e.categoryId, note: e.note, date: Date.now,
-                 accountId: e.accountId, toAccountId: e.toAccountId)
+                 accountId: e.accountId, toAccountId: e.toAccountId, forOthers: e.forOthers, personId: e.personId,
+                 settlement: e.settlement)
+    }
+
+    /// Me ⇄ Others for an expense (History's long-press menu).
+    func setForOthers(_ e: Entry, _ forOthers: Bool) {
+        guard e.kind == .expense else { return }
+        e.forOthers = forOthers
+        if !forOthers { e.personId = nil }
+        e.updatedAt = .now
+        commit()
     }
 
     func moveEntry(_ e: Entry, toAccount accountId: String?) {
         e.accountId = accountId
         e.updatedAt = Date.now
         commit()
+    }
+
+    /// How many entries each category has had over the last `days` days.
+    func categoryUsage(days: Int = 60, now: Date = .now) -> [String: Int] {
+        let since = Calendar.current.date(byAdding: .day, value: -days, to: now) ?? .distantPast
+        let entries = fetch(Entry.self, #Predicate { $0.deletedAt == nil && $0.date >= since })
+        return entries.reduce(into: [:]) { $0[$1.categoryId, default: 0] += 1 }
     }
 
     /// Most recent distinct notes used with a category, newest first.
@@ -132,19 +160,81 @@ final class DataStore {
         commit()
     }
 
+    // MARK: - People
+
+    var activePeople: [Person] {
+        fetch(Person.self, #Predicate { $0.deletedAt == nil }).sorted { $0.order < $1.order }
+    }
+
+    /// Adds someone to split with, or brings back a deleted person of the same name.
+    @discardableResult
+    func addPerson(name: String) -> Person {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let same = fetch(Person.self).first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            if same.deletedAt != nil { same.deletedAt = nil; same.updatedAt = .now; commit() }
+            return same
+        }
+        let order = (fetch(Person.self).map(\.order).max() ?? -1) + 1
+        let p = Person(name: name, order: order)
+        context.insert(p)
+        commit()
+        return p
+    }
+
+    func renamePerson(_ p: Person, to name: String) {
+        p.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        p.updatedAt = .now
+        commit()
+    }
+
+    /// Removes a person from the list. Their shares stay "for others", just
+    /// no longer tied to anyone; their repayments become ordinary credits.
+    func deletePerson(_ p: Person) {
+        let id = p.id
+        let now = Date.now
+        for e in fetch(Entry.self, #Predicate { $0.personId == id }) {
+            e.personId = nil
+            e.settlement = false
+            e.updatedAt = now
+        }
+        p.deletedAt = now
+        p.updatedAt = now
+        commit()
+    }
+
+    /// Records `person` paying you back: a credit into `accountId` that
+    /// lowers what they owe and isn't counted as income.
+    @discardableResult
+    func settleUp(_ person: Person, amount: Double, accountId: String?, date: Date, note: String = "") -> Entry {
+        addEntry(kind: .credit, amount: amount, categoryId: Defaults.otherCreditCategoryId, note: note, date: date,
+                 accountId: accountId, personId: person.id, settlement: true)
+    }
+
     // MARK: - Categories
 
-    func saveCategory(id: String?, kind: TransactionKind, name: String, emoji: String, colorHex: String) {
+    /// Creates or updates a category and its icon; a replaced photo icon's file is deleted.
+    func saveCategory(id: String?, kind: TransactionKind, name: String, icon: CategoryIconSpec) {
         let now = Date.now
-        if let id, let c = category(id) {
-            c.name = name; c.emoji = emoji; c.colorHex = colorHex; c.updatedAt = now; c.deletedAt = nil
+        let c: ExpenseCategory
+        if let id, let existing = category(id) {
+            c = existing
+            if c.imageFile != icon.imageFile { CategoryIconStore.delete(c.imageFile) }
+            c.deletedAt = nil
         } else {
             let order = (fetch(ExpenseCategory.self).filter { $0.kind == kind }.map(\.order).max() ?? -1) + 1
             let prefix = kind == .credit ? "inc" : "cat"
-            let c = ExpenseCategory(id: "\(prefix)_\(UUID().uuidString.lowercased())", kind: kind, name: name, emoji: emoji,
-                                    colorHex: colorHex, order: order, updatedAt: now)
+            c = ExpenseCategory(id: "\(prefix)_\(UUID().uuidString.lowercased())", kind: kind, name: name, emoji: icon.emoji,
+                                colorHex: icon.colorHex, order: order, updatedAt: now)
             context.insert(c)
         }
+        c.name = name
+        c.emoji = icon.emoji
+        c.colorHex = icon.colorHex
+        c.iconKind = icon.kind
+        c.symbolName = icon.symbolName
+        c.imageFile = icon.imageFile
+        c.monochrome = icon.monochrome
+        c.updatedAt = now
         commit()
     }
 
@@ -154,6 +244,9 @@ final class DataStore {
         let fallback = Defaults.fallbackCategoryId(for: c.kind)
         let now = Date.now
         c.deletedAt = now; c.updatedAt = now
+        CategoryIconStore.delete(c.imageFile)
+        c.imageFile = nil
+        if c.iconKind == .image { c.iconKind = .emoji }
         let cid = c.id
         for e in fetch(Entry.self, #Predicate { $0.categoryId == cid && $0.deletedAt == nil }) {
             e.categoryId = fallback; e.updatedAt = now
@@ -161,6 +254,39 @@ final class DataStore {
         if let b = budget("budget_\(cid)"), b.deletedAt == nil {
             b.deletedAt = now; b.updatedAt = now
         }
+        commit()
+    }
+
+    // MARK: - Convert to Others
+
+    private static let lastConversionKey = "lastCategoryConversion"
+
+    /// The most recent "Convert to Others", if it can still be undone.
+    var lastConversion: CategoryConversion? {
+        UserDefaults.standard.data(forKey: Self.lastConversionKey).flatMap { try? JSONDecoder().decode(CategoryConversion.self, from: $0) }
+    }
+
+    /// How many entries converting `category` would change.
+    func conversionCount(_ category: ExpenseCategory) -> Int {
+        let id = category.id
+        return fetch(Entry.self, #Predicate { $0.categoryId == id && $0.deletedAt == nil }).count
+    }
+
+    @discardableResult
+    func convertToOthers(_ category: ExpenseCategory, replacementId: String) -> CategoryConversion {
+        let budgetId = "budget_\(category.id)"
+        let c = CategoryConverter.convert(category, to: replacementId, entries: fetch(Entry.self), rules: fetch(RecurringRule.self),
+                                          budget: budget(budgetId))
+        UserDefaults.standard.set(try? JSONEncoder().encode(c), forKey: Self.lastConversionKey)
+        commit()
+        return c
+    }
+
+    func undoLastConversion() {
+        guard let c = lastConversion else { return }
+        CategoryConverter.undo(c, category: category(c.categoryId), entries: fetch(Entry.self), rules: fetch(RecurringRule.self),
+                               budget: budget("budget_\(c.categoryId)"))
+        UserDefaults.standard.removeObject(forKey: Self.lastConversionKey)
         commit()
     }
 
@@ -275,6 +401,10 @@ final class DataStore {
             d.updatedAt = now
             if let r = recurringRule(d.id) { d.apply(to: r) } else { context.insert(d.make()) }
         }
+        for var d in b.people ?? [] {
+            d.updatedAt = now
+            if let p = person(d.id) { d.apply(to: p) } else { context.insert(d.make()) }
+        }
         commit()
     }
 
@@ -285,7 +415,8 @@ final class DataStore {
                    budgets: fetch(Budget.self, #Predicate { $0.deletedAt == nil }).map(BudgetDTO.init),
                    settings: SettingsDTO(settings),
                    accounts: activeAccounts.map(AccountDTO.init),
-                   recurring: fetch(RecurringRule.self, #Predicate { $0.deletedAt == nil }).map(RecurringRuleDTO.init))
+                   recurring: fetch(RecurringRule.self, #Predicate { $0.deletedAt == nil }).map(RecurringRuleDTO.init),
+                   people: activePeople.map(PersonDTO.init))
     }
 
     /// Deletes all entries and budgets and resets categories/settings.
@@ -294,6 +425,7 @@ final class DataStore {
         for e in fetch(Entry.self, #Predicate { $0.deletedAt == nil }) { e.deletedAt = now; e.updatedAt = now }
         for b in fetch(Budget.self, #Predicate { $0.deletedAt == nil }) { b.deletedAt = now; b.updatedAt = now }
         for r in fetch(RecurringRule.self, #Predicate { $0.deletedAt == nil }) { r.deletedAt = now; r.updatedAt = now }
+        for p in fetch(Person.self, #Predicate { $0.deletedAt == nil }) { p.deletedAt = now; p.updatedAt = now }
         let defaults = Dictionary(uniqueKeysWithValues: Defaults.allCategories.map { ($0.id, ($0.order, $0)) })
         for c in fetch(ExpenseCategory.self) {
             if let (i, d) = defaults[c.id] {
@@ -314,7 +446,10 @@ final class DataStore {
         try? context.delete(model: Account.self)
         try? context.delete(model: AppSettings.self)
         try? context.delete(model: RecurringRule.self)
+        try? context.delete(model: Person.self)
         save()
         seedIfNeeded()
+        // Photo icons no category uses any more (a converted category keeps its file for undo).
+        CategoryIconStore.prune(keeping: Set(fetch(ExpenseCategory.self).compactMap(\.imageFile)))
     }
 }

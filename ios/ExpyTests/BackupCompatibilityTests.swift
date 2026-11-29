@@ -31,4 +31,13 @@ struct BackupCompatibilityTests {
         let json = String(decoding: try JSONEncoder().encode(again), as: UTF8.self)
         #expect(!json.contains("currency") && !json.contains("amountInBase"))
     }
+
+    @Test func forOthersRoundTripsAndOldBackupsDefaultToMe() throws {
+        let b = try JSONDecoder().decode(BackupFile.self, from: Data(v1.utf8))
+        #expect(b.transactions.first?.forOthers == false)
+        var withOthers = b
+        withOthers.transactions[0].forOthers = true
+        let again = try JSONDecoder().decode(BackupFile.self, from: JSONEncoder().encode(withOthers))
+        #expect(again.transactions.first?.forOthers == true)
+    }
 }

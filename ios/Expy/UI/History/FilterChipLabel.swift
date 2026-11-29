@@ -14,8 +14,8 @@ struct FilterChipLabel: View {
             if menu { Image(systemName: "chevron.down").font(.app(10, .bold)).accessibilityHidden(true) }
         }
         .padding(.horizontal, 12).frame(height: 34)
-        .foregroundStyle(on ? .black : Theme.sub)
-        .background(Capsule().fill(on ? .white : Theme.raised))
+        .foregroundStyle(on ? Theme.onAccent : Theme.sub)
+        .background(Capsule().fill(on ? Theme.accent : Theme.raised))
         .frame(minHeight: 44)
         .contentShape(.rect)
     }

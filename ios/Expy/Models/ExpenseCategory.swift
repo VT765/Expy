@@ -1,9 +1,9 @@
 import Foundation
 import SwiftData
 
-typealias ExpenseCategory = SchemaV4.ExpenseCategory
+typealias ExpenseCategory = SchemaV6.ExpenseCategory
 
-extension SchemaV4 {
+extension SchemaV6 {
     /// A debit (expense) or credit (income) category.
     @Model
     final class ExpenseCategory {
@@ -16,6 +16,14 @@ extension SchemaV4 {
         var order: Int
         var updatedAt: Date
         var deletedAt: Date?
+        /// "emoji" (default), "symbol" or "image". `emoji` stays set as the text fallback.
+        var iconKindRaw: String = CategoryIconKind.emoji.rawValue
+        /// SF Symbol name when the icon is a symbol.
+        var symbolName: String?
+        /// File name in Application Support/CategoryIcons when the icon is a photo.
+        var imageFile: String?
+        /// Show the icon in greyscale to match the black and white theme.
+        var monochrome: Bool = false
 
         init(id: String, kind: TransactionKind = .expense, name: String, emoji: String, colorHex: String, order: Int,
              updatedAt: Date, deletedAt: Date? = nil) {
@@ -35,5 +43,10 @@ extension SchemaV4 {
         }
 
         var isCredit: Bool { kind == .credit }
+
+        var iconKind: CategoryIconKind {
+            get { CategoryIconKind(rawValue: iconKindRaw) ?? .emoji }
+            set { iconKindRaw = newValue.rawValue }
+        }
     }
 }

@@ -15,7 +15,7 @@ struct AccountMenuField: View {
                 ForEach(accounts) { a in Label(a.name, systemImage: a.symbol).tag(Optional(a.id)) }
             }
             .pickerStyle(.menu)
-            .tint(.white)
+            .tint(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8).frame(minHeight: 48)
             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))

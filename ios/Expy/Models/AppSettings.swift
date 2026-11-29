@@ -1,9 +1,9 @@
 import Foundation
 import SwiftData
 
-typealias AppSettings = SchemaV4.AppSettings
+typealias AppSettings = SchemaV6.AppSettings
 
-extension SchemaV4 {
+extension SchemaV6 {
     @Model
     final class AppSettings {
         @Attribute(.unique) var id: String // always "app"

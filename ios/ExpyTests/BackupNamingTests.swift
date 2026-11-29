@@ -38,8 +38,10 @@ struct CloudBackupRoundTripTests {
         #expect(backup.lastError == nil)
         #expect(backup.backupNow(now: TestData.date(2026, 11, 22)))
         #expect(backup.backupNow(now: TestData.date(2026, 11, 23)))
-        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
-        #expect(files == ["Expy-backup-2026-11-22.json", "Expy-backup-2026-11-23.json"])
+        // Choosing the folder also backs up "today", whatever date the test runs on.
+        let files = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        #expect(files.isSuperset(of: ["Expy-backup-2026-11-22.json", "Expy-backup-2026-11-23.json"]))
+        #expect(files.allSatisfy { BackupNaming.backupName($0) != nil })
         let latest = try #require(try backup.latestBackup())
         #expect(latest.app == "expy")
         #expect(latest.version == BackupFile.currentVersion)

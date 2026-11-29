@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Expy
 
@@ -29,6 +30,15 @@ struct FmtTests {
         let now = TestData.date(2026, 11, 23, 18)
         #expect(Fmt.dayHeader(TestData.date(2026, 11, 23, 9), now: now) == "Today")
         #expect(Fmt.dayHeader(TestData.date(2026, 11, 22, 9), now: now) == "Yesterday")
+    }
+
+    @Test func dayHeaderIsShortAndAddsMonthOrYearWhenNeeded() {
+        let now = TestData.date(2026, 11, 23, 18)
+        let day = { (d: Date) in d.formatted(.dateTime.weekday(.abbreviated).day()) }
+        let nov10 = TestData.date(2026, 11, 10), oct5 = TestData.date(2026, 10, 5), dec31 = TestData.date(2025, 12, 31)
+        #expect(Fmt.dayHeader(nov10, now: now) == day(nov10))
+        #expect(Fmt.dayHeader(oct5, now: now) == "\(day(oct5)) \(oct5.formatted(.dateTime.month(.abbreviated)))")
+        #expect(Fmt.dayHeader(dec31, now: now).hasSuffix("2025"))
     }
 
     @Test func flowShowsMoneyInWithPlus() {

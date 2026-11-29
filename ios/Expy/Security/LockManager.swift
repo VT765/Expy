@@ -21,7 +21,10 @@ final class LockManager {
     private static let maxAttempts = 5
     private static let cooldown: TimeInterval = 30
 
-    private(set) var enabled: Bool
+    /// Widgets read this from their snapshot, so it's rewritten when it changes.
+    private(set) var enabled: Bool {
+        didSet { if enabled != oldValue { WidgetSync.shared.refresh() } }
+    }
     private(set) var faceIdEnabled: Bool
     var autoLock: AutoLock { didSet { UserDefaults.standard.set(autoLock.rawValue, forKey: "autoLock") } }
     var isLocked: Bool

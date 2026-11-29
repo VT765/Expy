@@ -1,6 +1,5 @@
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Debit and credit categories, switched with pills. "Tap a category to
 /// edit, drag to reorder." Emoji, name, red ✕, ≡ handle.
@@ -12,6 +11,9 @@ struct CategoriesSection: View {
     @State private var isDeleting = false
     @State private var dragging: String?
     @State private var kind = TransactionKind.expense
+    @State private var converting = false
+    @State private var lastConversion: CategoryConversion?
+    @State private var confirmingReset = false
 
     enum EditTarget: Identifiable {
         case new(TransactionKind), existing(ExpenseCategory)
@@ -51,7 +53,7 @@ struct CategoriesSection: View {
                         Text(kind == .credit ? "Add credit category" : "Add debit category").font(.app(16, .semibold))
                         Spacer()
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 16).frame(minHeight: 58)
                     .contentShape(.rect)
                 }
@@ -59,8 +61,30 @@ struct CategoriesSection: View {
             }
             .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
             .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+            if kind == .expense {
+                SettingsRow(title: "Convert to Others", subtitle: "Turn a person category (Brother, Parents…) into Others entries",
+                            action: startConversion)
+                SettingsRow(title: "Reset category learning", subtitle: "Forget what your notes taught the category guesser",
+                            chevron: false) { confirmingReset = true }
+                if let lastConversion {
+                    SettingsRow(title: "Undo last conversion",
+                                subtitle: "Bring back \(lastConversion.categoryName) and its \(lastConversion.entries.count) entries",
+                                chevron: false, action: undoConversion)
+                }
+            }
         }
         .sheet(item: $editing) { t in CategoryEditor(category: t.category, kind: t.kind) }
+        .sheet(isPresented: $converting, onDismiss: loadConversion) { ConvertToOthersView() }
+        .alert("Reset category learning?", isPresented: $confirmingReset) {
+            Button("Reset", role: .destructive, action: resetLearning)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Expy forgets which categories your notes usually get. Built-in hints like chai → Food stay. Your entries aren't changed.")
+        }
+        .onAppear(perform: loadConversion)
+        #if DEBUG
+        .onAppear { if Demo.has("-demoEditCategory"), let first = shown.first { editing = .existing(first) } }
+        #endif
         .alert("Delete \(deleting?.name ?? "category")?", isPresented: $isDeleting, presenting: deleting) { c in
             Button("Delete", role: .destructive) { DataStore.shared.deleteCategory(c) }
             Button("Cancel", role: .cancel) {}
@@ -82,6 +106,20 @@ struct CategoriesSection: View {
 
     private func edit(_ c: ExpenseCategory) { editing = .existing(c) }
     private func addCategory() { editing = .new(kind) }
+    private func startConversion() { converting = true }
+
+    private func resetLearning() {
+        CategoryLearning.shared.reset()
+        ToastCenter.shared.show("Category learning reset")
+    }
+    private func loadConversion() { lastConversion = DataStore.shared.lastConversion }
+
+    private func undoConversion() {
+        DataStore.shared.undoLastConversion()
+        Haptics.success()
+        ToastCenter.shared.show("Conversion undone")
+        loadConversion()
+    }
 
     /// Moves `id` to the position of `target` and saves the new order.
     private func move(_ id: String, to target: String) -> Bool {

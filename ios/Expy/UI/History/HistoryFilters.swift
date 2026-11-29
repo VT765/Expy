@@ -6,6 +6,8 @@ struct HistoryFilters: Equatable, Hashable {
     var accountIds: Set<String> = []
     /// nil = every kind.
     var kind: TransactionKind?
+    /// nil = everyone.
+    var forWhom: ForWhom?
     var minAmount: Double?
     var maxAmount: Double?
     var from: Date?
@@ -13,7 +15,7 @@ struct HistoryFilters: Equatable, Hashable {
     var query = ""
 
     var isActive: Bool {
-        !categoryIds.isEmpty || !accountIds.isEmpty || kind != nil || minAmount != nil || maxAmount != nil
+        !categoryIds.isEmpty || !accountIds.isEmpty || kind != nil || forWhom != nil || minAmount != nil || maxAmount != nil
             || from != nil || to != nil || !trimmedQuery.isEmpty
     }
 
@@ -23,6 +25,7 @@ struct HistoryFilters: Equatable, Hashable {
         if !categoryIds.isEmpty && !categoryIds.contains(e.categoryId) { return false }
         if !accountIds.isEmpty && !accountIds.contains(e.accountId ?? "") && !accountIds.contains(e.toAccountId ?? "") { return false }
         if let kind, e.kind != kind { return false }
+        if let forWhom, e.isForOthers != (forWhom == .others) { return false }
         if let minAmount, e.amount < minAmount { return false }
         if let maxAmount, e.amount > maxAmount { return false }
         if let from, e.date < calendar.startOfDay(for: from) { return false }
@@ -36,6 +39,12 @@ struct HistoryFilters: Equatable, Hashable {
     subscript(category id: String) -> Bool {
         get { categoryIds.contains(id) }
         set { if newValue { categoryIds.insert(id) } else { categoryIds.remove(id) } }
+    }
+
+    /// Membership of one account, for `Toggle(isOn: $filters[account: id])`.
+    subscript(account id: String) -> Bool {
+        get { accountIds.contains(id) }
+        set { if newValue { accountIds.insert(id) } else { accountIds.remove(id) } }
     }
 
     mutating func toggleCategory(_ id: String) {

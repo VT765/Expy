@@ -20,8 +20,8 @@ struct PinPad: View {
             HStack(spacing: 20) {
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
-                        .strokeBorder(.white, lineWidth: 1.5)
-                        .background(Circle().fill(i < pin.count ? .white : .clear))
+                        .strokeBorder(Theme.ink, lineWidth: 1.5)
+                        .background(Circle().fill(i < pin.count ? Theme.ink : .clear))
                         .frame(width: 14, height: 14)
                         .scaleEffect(i < pin.count ? 1.1 : 1)
                 }
@@ -36,7 +36,7 @@ struct PinPad: View {
                     Button("Use Face ID", systemImage: "faceid", action: faceId)
                         .labelStyle(.iconOnly)
                         .font(.app(30))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 68)
                 }
             } onKey: { press($0) } onBackspace: {

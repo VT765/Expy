@@ -10,7 +10,7 @@ struct DatePill: View {
         Button(action: tap) {
             Text(title).font(.app(13, .semibold))
                 .padding(.horizontal, 14).frame(height: 32)
-                .foregroundStyle(on ? .white : Theme.faint)
+                .foregroundStyle(on ? Theme.ink : Theme.faint)
                 .background(Capsule().fill(on ? Theme.raised : .clear))
                 .frame(minHeight: 44)
                 .contentShape(.rect)

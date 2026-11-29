@@ -12,7 +12,7 @@ struct RecurringRuleRow: View {
                 if rule.kind == .transfer {
                     TransferCircle(size: 36)
                 } else {
-                    EmojiCircle(emoji: category?.emoji ?? "✨", colorHex: category?.colorHex ?? "#9DB0C4", size: 36)
+                    CategoryCircle(category: category, size: 36)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(rule.note.isEmpty ? category?.name ?? "Recurring" : rule.note).font(.app(16, .semibold)).lineLimit(1)
@@ -20,7 +20,7 @@ struct RecurringRuleRow: View {
                 }
                 Spacer()
                 Text((rule.kind == .credit ? "+" : "") + Fmt.money(rule.amount)).font(.app(16, .semibold)).monospacedDigit()
-                    .foregroundStyle(rule.kind == .credit ? Theme.positive : .white)
+                    .foregroundStyle(rule.kind == .credit ? Theme.positive : Theme.ink)
                 Image(systemName: "chevron.right").font(.app(13, .semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
             }
             .padding(.horizontal, 16).frame(minHeight: 64)

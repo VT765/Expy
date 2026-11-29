@@ -4,3 +4,6 @@ ios/build/
 xcuserdata/
 *.xcuserstate
 DerivedData/
+# Local Claude Code skills (installed per machine)
+.claude/
+skills-lock.json

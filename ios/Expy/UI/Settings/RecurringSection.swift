@@ -21,7 +21,7 @@ struct RecurringSection: View {
                         Text("Add recurring").font(.app(16, .semibold))
                         Spacer()
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 16).frame(minHeight: 56)
                     .contentShape(.rect)
                 }

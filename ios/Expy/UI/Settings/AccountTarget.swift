@@ -1,6 +1,4 @@
-import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
 enum AccountTarget: Identifiable {
     case new, existing(Account)

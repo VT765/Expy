@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// "Expenses" title with search (left) and filters (right).
+/// "Expenses" title with search (left) and the filters dropdown (right).
 struct HistoryHeader: View {
     @Binding var searching: Bool
-    let filtersActive: Bool
+    @Binding var filters: HistoryFilters
+    let accounts: [Account]
+    let categories: [ExpenseCategory]
     let showFilters: () -> Void
     let endSearch: () -> Void
 
@@ -17,18 +19,9 @@ struct HistoryHeader: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 44, height: 44)
                 Spacer()
-                Button("Filters", systemImage: "slider.horizontal.3", action: showFilters)
-                    .labelStyle(.iconOnly)
-                    .font(.app(22, .medium))
-                    .frame(width: 44, height: 44)
-                    .overlay(alignment: .topTrailing) {
-                        Circle().fill(Theme.danger).frame(width: 9, height: 9).offset(x: -4, y: 6)
-                            .opacity(filtersActive ? 1 : 0)
-                            .accessibilityHidden(true)
-                    }
-                    .accessibilityValue(filtersActive ? "Active" : "")
+                HistoryFilterMenu(filters: $filters, accounts: accounts, categories: categories, showMore: showFilters)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
         }
         .padding(.horizontal, Theme.gutter - 8)
         .frame(height: 56)

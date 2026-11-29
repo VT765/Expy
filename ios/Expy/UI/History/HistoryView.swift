@@ -1,9 +1,11 @@
 import SwiftData
 import SwiftUI
 
-/// "Expenses": quick view chips (debit / credit / account / category),
-/// summary strip, grouped by day or by category, swipe actions, tap to edit.
+/// "Expenses": Today / This Week / This Month / All with ‹ › to step through
+/// earlier periods, summary card, entries grouped by day or by category,
+/// swipe actions, tap to edit.
 struct HistoryView: View {
+    @Query(filter: #Predicate<Person> { $0.deletedAt == nil }) private var people: [Person]
     @Query(filter: #Predicate<Entry> { $0.deletedAt == nil }, sort: \Entry.date, order: .reverse)
     private var entries: [Entry]
     @Query private var allCategories: [ExpenseCategory]
@@ -12,25 +14,36 @@ struct HistoryView: View {
 
     @AppStorage("historyRange") private var range = PeriodKind.month.rawValue
     @AppStorage("historyGrouping") private var grouping = "day" // day | category
+    /// Periods back from the current one; reset when the range pill changes.
+    @State private var offset = 0
+    /// Offset to use once a range change from a request has gone through
+    /// (the range change itself resets the offset).
+    @State private var pendingOffset: Int?
+    @Environment(\.appRouter) private var router
     @State private var model = HistoryModel()
     @State private var filters = HistoryFilters()
     @State private var showFilters = false
-    @State private var editing: Entry?
     @State private var searching = false
     @State private var inbox = ReviewInbox.shared
     @State private var reviewing = false
 
     private var categoryById: [String: ExpenseCategory] { Dictionary(allCategories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
     private var accountNames: [String: String] { Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }) }
+    private var personNames: [String: String] { Dictionary(people.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }) }
 
     var body: some View {
         let categories = categoryById
-        let key = HistoryModel.key(range: range, cycleDay: settingsList.first?.cycleStartDay ?? 1, grouping: grouping,
+        let cycleDay = settingsList.first?.cycleStartDay ?? 1
+        let kind = PeriodKind(rawValue: range) ?? .month
+        let key = HistoryModel.key(range: range, offset: kind == .all ? 0 : offset, cycleDay: cycleDay, grouping: grouping,
                                    filters: filters, entries: entries, categories: allCategories)
         let res = model.result(entries: entries, categories: categories, key: key)
         let names = accountNames
+        let personNames = personNames
         VStack(spacing: 0) {
-            HistoryHeader(searching: $searching, filtersActive: filters.isActive, showFilters: openFilters, endSearch: endSearch)
+            HistoryHeader(searching: $searching, filters: $filters, accounts: accounts,
+                          categories: allCategories.filter { $0.deletedAt == nil }.sorted { $0.order < $1.order },
+                          showFilters: openFilters, endSearch: endSearch)
             if searching {
                 HistorySearchField(query: $filters.query)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -40,18 +53,22 @@ struct HistoryView: View {
                     .padding(.horizontal, Theme.gutter)
             }
             .scrollIndicators(.hidden)
-            QuickViewBar(filters: $filters, accounts: accounts,
-                         categories: allCategories.filter { $0.deletedAt == nil }.sorted { $0.order < $1.order })
-                .padding(.top, 10)
+            if kind != .all {
+                // ‹ Nov 25 › — the same control as Analytics; the dates pickers are unused here.
+                PeriodSelector(kind: kind, label: Periods.range(kind, offset: offset, cycleDay: cycleDay).label,
+                               offset: $offset, from: .constant(.now), to: .constant(.now), onChange: {})
+                    .padding(.horizontal, Theme.gutter).padding(.top, 8)
+                    .transition(.opacity)
+            }
             if inbox.count > 0 {
                 ReviewBanner(count: inbox.count, action: openReview)
                     .padding(.horizontal, Theme.gutter).padding(.top, 12)
             }
-            HistorySummaryCard(spent: res.spent, received: res.received, grouping: $grouping)
+            HistorySummaryCard(spent: res.spent, received: res.received, othersSpent: res.othersSpent, grouping: $grouping)
                 .padding(.horizontal, Theme.gutter).padding(.top, 12)
 
             if res.count == 0 {
-                HistoryEmptyState(filtering: filters.isActive, clear: clearFilters)
+                HistoryEmptyState(filtering: filters.isActive, pastPeriod: kind != .all && offset < 0, clear: clearFilters)
             } else {
                 List {
                     ForEach(res.sections) { section in
@@ -59,8 +76,9 @@ struct HistoryView: View {
                             ForEach(section.items) { e in
                                 HistoryListRow(entry: e, category: categories[e.categoryId] ?? categories[Defaults.otherCategoryId],
                                                accountName: e.accountId.flatMap { names[$0] },
-                                               toAccountName: e.toAccountId.flatMap { names[$0] }, accounts: accounts,
-                                               byCategory: grouping == "category") { editing = e }
+                                               toAccountName: e.toAccountId.flatMap { names[$0] },
+                                               personName: e.personId.flatMap { personNames[$0] }, accounts: accounts,
+                                               byCategory: grouping == "category")
                             }
                         } header: {
                             HistorySectionHeader(title: section.title, count: section.items.count, total: section.total,
@@ -76,19 +94,35 @@ struct HistoryView: View {
                 .listSectionSpacing(0)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if res.count > 0 { HistoryTotalBar(spent: res.spent, received: res.received) }
-        }
         .background(Theme.canvas)
+        .onChange(of: range) { _, _ in
+            offset = pendingOffset ?? 0
+            pendingOffset = nil
+        }
+        .onChange(of: router?.historyRequest) { _, r in if let r { apply(r) } }
+        .onAppear { if let r = router?.historyRequest { apply(r) } }
         .animation(.easeOut(duration: 0.2), value: filters)
         .animation(.easeOut(duration: 0.2), value: grouping)
+        .animation(.easeOut(duration: 0.2), value: range)
         .sheet(isPresented: $showFilters) { FilterSheet(filters: $filters) }
-        .sheet(item: $editing) { EditEntrySheet(entry: $0) }
         .sheet(isPresented: $reviewing) { ReviewInboxView() }
         .onReceive(NotificationCenter.default.publisher(for: .openReviewInbox)) { _ in openReview() }
         #if DEBUG
         .onAppear(perform: applyDemoState)
         #endif
+    }
+
+    /// Analytics asked for one category over a period.
+    private func apply(_ r: HistoryRequest) {
+        router?.historyRequest = nil
+        searching = false
+        filters = r.filters
+        if range != r.range {
+            pendingOffset = r.offset
+            range = r.range
+        } else {
+            offset = r.offset
+        }
     }
 
     private func openReview() { reviewing = true }

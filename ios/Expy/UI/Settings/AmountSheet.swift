@@ -5,7 +5,6 @@ struct AmountSheet: View {
     let title: String
     var hint: String?
     let value: Double
-    var removeLabel = "Remove"
     var onSave: (Double) -> Void
     @State private var amount: Double?
     @FocusState private var focused: Bool
@@ -27,7 +26,7 @@ struct AmountSheet: View {
             Spacer()
             HStack(spacing: 12) {
                 if value > 0 {
-                    PrimaryButton(title: removeLabel, role: .destructive, action: remove).frame(width: 130)
+                    PrimaryButton(title: "Remove", role: .destructive, action: remove).frame(width: 130)
                 }
                 PrimaryButton(title: "Save", action: save)
                     .disabled((amount ?? 0) <= 0)

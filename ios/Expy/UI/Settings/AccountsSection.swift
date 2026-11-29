@@ -1,6 +1,5 @@
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Settings → Accounts: balances, add/edit/delete, statement import.
 struct AccountsSection: View {
@@ -23,7 +22,7 @@ struct AccountsSection: View {
                             Spacer()
                             let bal = DataStore.balance(of: a, entries: entries)
                             Text(Fmt.money(bal)).font(.app(16, .semibold)).monospacedDigit()
-                                .foregroundStyle(bal < 0 ? Theme.danger : .white)
+                                .foregroundStyle(bal < 0 ? Theme.danger : Theme.ink)
                             Image(systemName: "chevron.right").font(.app(13, .semibold)).foregroundStyle(Theme.faint)
                         }
                         .padding(.horizontal, 16).frame(height: 60)
@@ -38,7 +37,7 @@ struct AccountsSection: View {
                         Text("Add account").font(.app(16, .semibold))
                         Spacer()
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 16).frame(height: 56)
                     .contentShape(Rectangle())
                 }

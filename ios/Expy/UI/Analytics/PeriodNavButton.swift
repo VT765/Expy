@@ -13,7 +13,7 @@ struct PeriodNavButton: View {
             .font(.app(15, .bold))
             .frame(width: 44, height: 44)
             .background(Circle().fill(Theme.raised))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
             .opacity(isEnabled ? 1 : 0.25)
     }
 

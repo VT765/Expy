@@ -1,42 +1,71 @@
 import SwiftData
 import SwiftUI
 
-/// Adjust a suggestion before adding it: debit/credit, amount, category,
-/// account, date and note.
+/// Adjust a suggestion before adding it: debit/credit, amount, Me | Others
+/// (with the amount for others, like Tap), category (most-used first),
+/// account, date and note. Add and Dismiss both offer Undo.
 struct SuggestionEditor: View {
     @State var suggestion: Suggestion
     @Query(filter: #Predicate<ExpenseCategory> { $0.deletedAt == nil }, sort: \ExpenseCategory.order)
     private var categories: [ExpenseCategory]
     @Query(filter: #Predicate<Account> { $0.deletedAt == nil }, sort: \Account.order) private var accounts: [Account]
     @Environment(\.dismiss) private var dismiss
-    @State private var amount: Double?
+    @State private var amountText = ""
+    @State private var forOthers = false
+    @State private var personId: String?
+    @State private var othersText = ""
+    /// Entries per category over the last 60 days, read once when the editor opens.
+    @State private var usage: [String: Int] = [:]
+    @FocusState private var othersFocused: Bool
 
-    private var shownCategories: [ExpenseCategory] { categories.filter { $0.isCredit == (suggestion.kind == .credit) } }
+    private var amount: Double { AmountInput.value(amountText) }
+    private var isExpense: Bool { suggestion.kind == .expense }
+    private var shownCategories: [ExpenseCategory] {
+        CategoryOrder.byUsage(categories.filter { $0.isCredit == !isExpense }, counts: usage)
+    }
+    private var othersError: String? {
+        guard isExpense, forOthers, !othersText.isEmpty else { return nil }
+        return OthersSplit.error(total: amount, others: AmountInput.value(othersText))
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    if suggestion.possibleDuplicate {
+                        Label("Looks like an entry you already have", systemImage: "exclamationmark.triangle.fill")
+                            .font(.tFootnote.weight(.semibold)).foregroundStyle(Theme.warning)
+                    }
                     Pills(options: [(TransactionKind.expense, "Debit"), (.credit, "Credit")], selection: $suggestion.kind)
                     HStack(spacing: 8) {
                         Text("₹").font(.app(22, .bold)).foregroundStyle(Theme.sub).padding(.leading, 16)
-                        TextField("Amount", value: $amount, format: .number.precision(.fractionLength(0...2)))
+                            .accessibilityHidden(true)
+                        TextField("Amount", text: $amountText)
                             .keyboardType(.decimalPad)
                             .font(.app(22, .bold))
+                            .monospacedDigit()
                             .padding(.trailing, 16).frame(minHeight: 48)
+                            .accessibilityLabel("Amount in rupees")
                     }
                     .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 10) {
-                            ForEach(shownCategories) { c in
-                                CategoryChip(category: c, selected: c.id == suggestion.categoryId) { suggestion.categoryId = c.id }
+                    if isExpense {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("Spent for").font(.tBody).foregroundStyle(Theme.sub)
+                                Spacer()
+                                MeOthersToggle(forOthers: forOthers, set: setForOthers)
+                            }
+                            if forOthers {
+                                OthersShareField(total: amount, text: $othersText, focused: $othersFocused, personId: $personId)
+                                    .transition(.move(edge: .top).combined(with: .opacity))
                             }
                         }
                     }
-                    .scrollIndicators(.hidden)
+                    CategoryChipsRow(categories: shownCategories, selectedId: suggestion.categoryId, select: selectCategory)
+                        .padding(.horizontal, -Theme.gutter)
                     AccountMenuField(title: suggestion.last4.map { "Account (ends \($0))" } ?? "Account",
                                      selection: $suggestion.accountId, accounts: accounts, allowsNone: true)
-                    DatePicker("Date & time", selection: $suggestion.date).tint(.white).font(.tBody)
+                    DatePicker("Date & time", selection: $suggestion.date).tint(Theme.highlight).font(.tBody)
                     TitledGroup(title: "Note") {
                         TextField("Add a note", text: $suggestion.note).fieldStyle()
                     }
@@ -46,11 +75,14 @@ struct SuggestionEditor: View {
                     }
                 }
                 .padding(Theme.gutter)
+                .animation(.snappy(duration: 0.25), value: forOthers)
+                .animation(.snappy(duration: 0.25), value: suggestion.kind)
             }
+            .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 12) {
                     PrimaryButton(title: "Dismiss", role: .destructive, action: remove).frame(width: 130)
-                    PrimaryButton(title: "Add entry", action: add).disabled((amount ?? 0) <= 0)
+                    PrimaryButton(title: "Add entry", action: add).disabled(amount <= 0 || othersError != nil)
                 }
                 .padding(.horizontal, Theme.gutter).padding(.bottom, 8)
             }
@@ -59,11 +91,37 @@ struct SuggestionEditor: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel).tint(Theme.sub) } }
         }
         .presentationBackground(Theme.card)
-        .onAppear { amount = suggestion.amount }
-        .onChange(of: suggestion.kind) { _, _ in matchCategoryToKind() }
+        .onAppear(perform: load)
+        .onChange(of: suggestion.kind) { _, _ in kindChanged() }
+        .onChange(of: amountText) { _, new in
+            let clean = AmountInput.sanitized(new)
+            if clean != new { amountText = clean }
+        }
     }
 
-    private func matchCategoryToKind() {
+    private func load() {
+        amountText = AmountInput.trimmed(suggestion.amount)
+        forOthers = suggestion.isForOthers
+        othersText = suggestion.othersAmount.map(AmountInput.trimmed) ?? ""
+        personId = suggestion.personId
+        usage = DataStore.shared.categoryUsage(days: 60)
+    }
+
+    private func setForOthers(_ value: Bool) {
+        Haptics.selection()
+        forOthers = value
+        if !value {
+            othersText = ""
+            personId = nil
+            othersFocused = false
+        }
+    }
+
+    private func selectCategory(_ id: String) { suggestion.categoryId = id }
+
+    /// Credits can't be for others, and need a credit category.
+    private func kindChanged() {
+        if !isExpense { setForOthers(false) }
         guard !shownCategories.contains(where: { $0.id == suggestion.categoryId }) else { return }
         suggestion.categoryId = shownCategories.first?.id ?? Defaults.fallbackCategoryId(for: suggestion.kind)
     }
@@ -72,16 +130,21 @@ struct SuggestionEditor: View {
 
     private func remove() {
         ReviewInbox.shared.dismiss(suggestion)
+        Haptics.soft()
+        ReviewToast.dismissed(suggestion)
         dismiss()
     }
 
     private func add() {
         var s = suggestion
-        s.amount = amount ?? s.amount
+        s.amount = amount
+        s.forOthers = isExpense && forOthers ? true : nil
+        s.othersAmount = s.forOthers == true && !othersText.isEmpty ? AmountInput.value(othersText) : nil
+        s.personId = s.forOthers == true ? personId : nil
         s.note = s.note.trimmingCharacters(in: .whitespaces)
-        ReviewInbox.shared.accept(s)
+        let entries = ReviewInbox.shared.accept(s)
         Haptics.success()
-        ToastCenter.shared.show("Added \(Fmt.money(s.amount))")
+        ReviewToast.added(s, entries: entries, categoryName: categories.first { $0.id == s.categoryId }?.name)
         dismiss()
     }
 }

@@ -14,6 +14,5 @@ struct AccountBalancesStrip: View {
             }
         }
         .scrollIndicators(.hidden)
-        .excludedFromPageSwipe()
     }
 }

@@ -2,7 +2,7 @@
 
 A personal expense tracker for iPhone: native SwiftUI, rupees only, and all data stays on the device (no server, no account).
 
-The app lives in [`ios/`](ios/README.md). `ui-ss/` holds design reference screenshots.
+The app lives in [`ios/`](ios/README.md).
 
 ## Highlights
 

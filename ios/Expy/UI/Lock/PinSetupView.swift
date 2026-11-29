@@ -19,7 +19,7 @@ struct PinSetupView: View {
                     .labelStyle(.iconOnly)
                     .font(.app(20, .semibold))
                     .frame(width: 44, height: 44)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.ink)
                 Spacer()
             }
             .padding(.horizontal, 8)

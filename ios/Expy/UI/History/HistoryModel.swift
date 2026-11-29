@@ -15,8 +15,11 @@ final class HistoryModel {
 
     struct Result {
         var sections: [Section] = []
+        /// My spending (expenses not marked for others).
         var spent = 0.0
         var received = 0.0
+        /// Expenses marked "for others"; shown separately, never in `spent`.
+        var othersSpent = 0.0
         var count = 0
         var net: Double { spent - received }
     }
@@ -24,6 +27,8 @@ final class HistoryModel {
     /// Everything the result depends on.
     struct Key: Hashable {
         var range: String
+        /// Periods back from the current one (0 = this one); ignored for "all".
+        var offset: Int
         var cycleDay: Int
         var grouping: String
         var filters: HistoryFilters
@@ -41,15 +46,15 @@ final class HistoryModel {
         return result
     }
 
-    static func key(range: String, cycleDay: Int, grouping: String, filters: HistoryFilters,
+    static func key(range: String, offset: Int = 0, cycleDay: Int, grouping: String, filters: HistoryFilters,
                     entries: [Entry], categories: [ExpenseCategory]) -> Key {
-        Key(range: range, cycleDay: cycleDay, grouping: grouping, filters: filters,
+        Key(range: range, offset: offset, cycleDay: cycleDay, grouping: grouping, filters: filters,
             entryCount: entries.count, entryStamp: entries.map(\.updatedAt).max() ?? .distantPast,
             categoryStamp: categories.map(\.updatedAt).max() ?? .distantPast)
     }
 
     static func build(entries: [Entry], categories: [String: ExpenseCategory], key: Key) -> Result {
-        let r = Periods.range(PeriodKind(rawValue: key.range) ?? .month, cycleDay: key.cycleDay)
+        let r = Periods.range(PeriodKind(rawValue: key.range) ?? .month, offset: key.offset, cycleDay: key.cycleDay)
         let byCategory = key.grouping == "category"
         let cal = Calendar.current
         var out = Result()
@@ -80,8 +85,8 @@ final class HistoryModel {
             out.sections[i].items.append(e)
             out.sections[i].total += e.signedAmount
             switch e.kind {
-            case .expense: out.spent += e.amount
-            case .credit: out.received += e.amount
+            case .expense: if e.forOthers { out.othersSpent += e.amount } else { out.spent += e.amount }
+            case .credit: if !e.settlement { out.received += e.amount }
             case .transfer: break
             }
             out.count += 1

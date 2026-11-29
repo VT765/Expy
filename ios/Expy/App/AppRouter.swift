@@ -18,10 +18,24 @@ final class AppRouter {
         #endif
     }
 
+    /// Set by Analytics, picked up (and cleared) by History.
+    var historyRequest: HistoryRequest?
+
     func showSettings() { tab = .settings }
+
+    /// Switches to History filtered to one category and period.
+    func showHistory(_ request: HistoryRequest) {
+        historyRequest = request
+        tab = .history
+    }
 
     /// The neighbouring tab in swipe order, if any.
     func neighbour(of tab: AppTab, by step: Int) -> AppTab? { AppTab(rawValue: tab.rawValue + step) }
+}
+
+extension Notification.Name {
+    /// Switches tab; the object is the `AppTab` (sent for widget links).
+    static let showTab = Notification.Name("expy.showTab")
 }
 
 extension EnvironmentValues {

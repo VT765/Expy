@@ -12,24 +12,99 @@ final class TapModel {
     var dateMode = DateMode.today
     var pickedDay = Date.now
     var note = ""
-    var noteOpen = false
     var kind = TransactionKind.expense
+    /// Me (false) or Others (true); resets to Me after every save. Going
+    /// back to Me clears the amount for others.
+    private(set) var forOthers = false {
+        didSet { if !forOthers { othersAmount = ""; personId = nil } }
+    }
+    /// With Others: who the share is for (nil = others in general).
+    var personId: String?
+    /// With Others: how much of `amount` was spent on others, as typed.
+    /// Empty means all of it.
+    var othersAmount = ""
+    /// Others was chosen because the note names a relation, not by a tap.
+    private(set) var othersAuto = false
+    @ObservationIgnored private var forWhomTouched = false
+    /// Category guessed from the note, if any.
+    private(set) var prediction: CategoryPrediction?
+    /// A category chip was tapped for this entry: guesses then only suggest.
+    private(set) var categoryPicked = false
     private(set) var savePulse = false
     private(set) var justSaved = false
     private(set) var savedCount = 0
 
     @ObservationIgnored private var notesCache: (key: String, notes: [String])?
+    @ObservationIgnored private var usageCache: (key: Int, counts: [String: Int])?
 
     var value: Double { AmountInput.value(amount) }
+    var othersValue: Double { AmountInput.value(othersAmount) }
 
-    func press(_ key: String) { amount = AmountInput.press(amount, key) }
-    func backspace() { if !amount.isEmpty { amount.removeLast() } }
-    func clear() { amount = "" }
+    /// Whether the amount-for-others field shows (an expense marked Others).
+    var showsOthersAmount: Bool { kind == .expense && forOthers }
+
+    /// Why the amount for others can't be saved, if it can't: it must be
+    /// above zero and no more than the whole amount.
+    var othersAmountError: String? {
+        guard showsOthersAmount, !othersAmount.isEmpty else { return nil }
+        return OthersSplit.error(total: value, others: othersValue)
+    }
+
+    /// My part and others' part of `total`, in exact paise. Nil `others`
+    /// (or all of it) means the whole amount was for others.
+    static func split(total: Double, others: Double?) -> (mine: Double, others: Double) {
+        OthersSplit.split(total: total, others: others)
+    }
+
+    /// Keeps the amount within the input rules after the keyboard or a paste changes it.
+    func amountEdited() {
+        let clean = AmountInput.sanitized(amount)
+        if clean != amount { amount = clean }
+    }
+
+    /// Same input rules for the amount for others.
+    func othersAmountEdited() {
+        let clean = AmountInput.sanitized(othersAmount)
+        if clean != othersAmount { othersAmount = clean }
+    }
+
+    /// Debit / Credit / Transfer changed: only debits can be for others.
+    func kindChanged() {
+        if kind != .expense { othersAmount = ""; personId = nil }
+        updatePrediction()
+    }
 
     func useNote(_ text: String) {
         Haptics.selection()
         note = text
-        noteOpen = true
+    }
+
+    /// The Me · Others pill. A tap always wins over the note's auto-switch.
+    func setForOthers(_ value: Bool) {
+        guard value != forOthers else { return }
+        Haptics.selection()
+        forOthers = value
+        othersAuto = false
+        forWhomTouched = true
+    }
+
+    func markCategoryPicked() { categoryPicked = true }
+
+    /// Re-guesses the category for the current note and kind.
+    func updatePrediction() {
+        let p = CategoryLearning.shared.predict(note, kind: kind)
+        if p != prediction { prediction = p }
+    }
+
+    /// Updates the category guess, and switches to Others when the note names
+    /// a relation (bhai, mummy…) unless the pill was tapped.
+    func noteChanged() {
+        updatePrediction()
+        guard !forWhomTouched else { return }
+        let relation = RelationWords.matches(note)
+        guard relation != forOthers else { return }
+        forOthers = relation
+        othersAuto = relation
     }
 
     /// Recent distinct notes for a category; refetched after each save.
@@ -40,6 +115,14 @@ final class TapModel {
         let notes = DataStore.shared.recentNotes(categoryId: categoryId)
         notesCache = (key, notes)
         return notes
+    }
+
+    /// Categories with the most entries over the last 60 days first, the
+    /// rest in their usual order. Worked out again only after a save or
+    /// undo, so chips never jump around mid-entry.
+    func byUsage(_ categories: [ExpenseCategory]) -> [ExpenseCategory] {
+        if usageCache?.key != savedCount { usageCache = (savedCount, DataStore.shared.categoryUsage(days: 60)) }
+        return CategoryOrder.byUsage(categories, counts: usageCache?.counts ?? [:])
     }
 
     func entryDate(now: Date = .now) -> Date {
@@ -53,31 +136,48 @@ final class TapModel {
     var credit: Bool { kind == .credit }
     var isTransfer: Bool { kind == .transfer }
 
-    /// Debit → Credit → Transfer pills: tapping the active one goes back to Debit.
-    func toggle(_ k: TransactionKind) {
-        Haptics.selection()
-        kind = kind == k ? .expense : k
-    }
-
-    /// Whether Save can run: an amount, and for transfers two different accounts.
+    /// Whether Save can run: an amount, a valid amount for others (if any),
+    /// and for transfers two different accounts.
     func canSave(from: Account?, to: Account?) -> Bool {
-        guard value > 0 else { return false }
+        guard value > 0, othersAmountError == nil else { return false }
         return !isTransfer || (from != nil && to != nil && from?.id != to?.id)
     }
 
     /// Saves the entry, shows feedback, then resets the form.
     func save(category: ExpenseCategory, account: Account?, toAccount: Account?) {
         guard canSave(from: account, to: toAccount) else { return }
-        let e = DataStore.shared.addEntry(kind: kind, amount: value,
-                                          categoryId: isTransfer ? Defaults.transferCategoryId : category.id, note: note,
-                                          date: entryDate(), accountId: account?.id, toAccountId: toAccount?.id)
+        // Picked something other than the guess: learn it with extra weight.
+        if let p = prediction, !isTransfer, p.categoryId != category.id, p.confidence >= CategoryPrediction.suggest {
+            CategoryLearning.shared.recordCorrection(note: note, categoryId: category.id)
+        }
+        let categoryId = isTransfer ? Defaults.transferCategoryId : category.id
+        let date = entryDate()
+        // Part for others: saved as its own Others entry beside my part, same
+        // category, note, date and account, so both count where they belong.
+        let parts = showsOthersAmount ? Self.split(total: value, others: othersAmount.isEmpty ? nil : othersValue) : nil
+        let splitId = parts.flatMap { $0.mine > 0 ? "split_\(UUID().uuidString.lowercased())" : nil }
+        let person = parts != nil ? personId.flatMap(DataStore.shared.person) : nil
+        var saved: [Entry] = []
+        if let parts, parts.mine > 0 {
+            saved.append(DataStore.shared.addEntry(kind: kind, amount: parts.mine, categoryId: categoryId, note: note, date: date,
+                                                   accountId: account?.id, forOthers: false, splitId: splitId))
+        }
+        let e = DataStore.shared.addEntry(kind: kind, amount: parts?.others ?? value,
+                                          categoryId: categoryId, note: note,
+                                          date: date, accountId: account?.id, toAccountId: toAccount?.id,
+                                          forOthers: parts != nil, personId: person?.id, splitId: splitId)
+        saved.append(e)
         savedCount += 1
         Haptics.success()
+        // "₹80 · Food", with Undo (like deleting in History).
+        let message: String
         if isTransfer, let account, let toAccount {
-            ToastCenter.shared.show("Moved \(Fmt.money(e.amount)) · \(account.name) → \(toAccount.name)")
+            message = "\(Fmt.money(value)) · \(account.name) → \(toAccount.name)"
         } else {
-            ToastCenter.shared.show("Saved \(credit ? "+" : "")\(Fmt.money(e.amount)) · \(category.name)" + (account.map { " · \($0.name)" } ?? ""))
+            message = "\(credit ? "+" : "")\(Fmt.money(value)) · \(category.name)"
+                + (e.forOthers ? (parts.map { $0.mine > 0 ? " · \(Fmt.money($0.others)) for \(person?.name ?? "others")" : " · for \(person?.name ?? "others")" } ?? "") : "")
         }
+        ToastCenter.shared.show(message, action: ("Undo", { [weak self] in self?.undo(saved) }))
 
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { justSaved = true }
         withAnimation(.easeOut(duration: 0.18)) {
@@ -92,11 +192,24 @@ final class TapModel {
         }
     }
 
+    /// Takes back the entries a save just added (one, or two for a split).
+    private func undo(_ entries: [Entry]) {
+        entries.forEach(DataStore.shared.deleteEntry)
+        savedCount += 1
+        Haptics.soft()
+    }
+
     private func resetForm() {
         amount = ""
         note = ""
-        noteOpen = false
         kind = .expense
+        forOthers = false
+        othersAmount = ""
+        personId = nil
+        othersAuto = false
+        forWhomTouched = false
+        prediction = nil
+        categoryPicked = false
         dateMode = .today
     }
 
@@ -104,7 +217,7 @@ final class TapModel {
     func apply(_ p: Prefill, categories: [ExpenseCategory]) -> String? {
         if let a = p.amount, a > 0 { amount = AmountInput.trimmed(a) }
         if let k = p.kind { kind = k }
-        if let n = p.note, !n.isEmpty { note = n; noteOpen = true }
+        if let n = p.note, !n.isEmpty { note = n }
         guard let c = p.category?.lowercased() else { return nil }
         return categories.first { $0.isCredit == credit && ($0.id == c || $0.name.lowercased() == c) }?.id
     }
@@ -115,6 +228,9 @@ final class TapModel {
         if Demo.has("-demoSaved") { justSaved = true }
         if Demo.has("-demoTransfer") { kind = .transfer }
         if Demo.has("-demoCredit") { kind = .credit }
+        if let n = Demo.value("-demoNote") {
+            note = n
+        }
     }
     #endif
 }

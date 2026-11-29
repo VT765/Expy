@@ -25,7 +25,7 @@ struct TrendChart: View {
                         .annotation(position: .top, spacing: 4) {
                             // The current value is the headline; only a tapped bar gets a label.
                             if p.id == selected?.id {
-                                Text(Fmt.compact(p.total)).font(.app(11, .semibold)).foregroundStyle(.white)
+                                Text(Fmt.compact(p.total)).font(.app(11, .semibold)).foregroundStyle(Theme.ink)
                             }
                         }
                         .accessibilityLabel(p.isCurrent ? "\(p.label), current" : p.label)
@@ -39,7 +39,6 @@ struct TrendChart: View {
                 }
             }
             .chartXSelection(value: $selectedLabel)
-            .excludedFromPageSwipe()
             .chartXAxis {
                 AxisMarks { v in
                     AxisValueLabel { if let s = v.as(String.self) { Text(s).font(.app(10)).foregroundStyle(Theme.sub) } }
@@ -61,7 +60,7 @@ struct TrendChart: View {
     }
 
     private func color(for p: TrendPoint) -> Color {
-        if let selected { return selected.id == p.id ? .white : Theme.chartMuted }
-        return p.isCurrent ? .white : Theme.chartMuted
+        if let selected { return selected.id == p.id ? Theme.highlight : Theme.chartMuted }
+        return p.isCurrent ? Theme.highlight : Theme.chartMuted
     }
 }

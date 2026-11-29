@@ -15,7 +15,7 @@ struct CategoryListRow: View {
         HStack(spacing: 0) {
             Button(action: edit) {
                 HStack(spacing: 16) {
-                    Text(category.emoji).font(.app(24)).frame(width: 30).accessibilityHidden(true)
+                    CategoryIcon(category: category, size: 26).frame(width: 30)
                     Text(category.name).font(.app(16, .semibold)).lineLimit(1)
                     Spacer()
                 }

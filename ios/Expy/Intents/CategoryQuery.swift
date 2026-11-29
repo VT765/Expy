@@ -1,5 +1,4 @@
 import AppIntents
-import SwiftData
 
 struct CategoryQuery: EntityQuery {
     @MainActor

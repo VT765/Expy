@@ -7,12 +7,14 @@ struct RecentNoteChip: View {
 
     var body: some View {
         Button(action: action) {
-            Text(text).font(.app(12, .medium)).lineLimit(1)
-                .padding(.horizontal, 10).frame(height: 24)
-                .foregroundStyle(Theme.sub)
-                .background(Capsule().fill(Theme.raised))
-                .frame(minHeight: 44)
-                .contentShape(.rect)
+            HStack(spacing: 4) {
+                Image(systemName: "clock.arrow.circlepath").font(.app(10, .semibold)).accessibilityHidden(true)
+                Text(text).font(.app(12, .medium)).lineLimit(1)
+            }
+            .padding(.horizontal, 10).frame(height: 28)
+            .foregroundStyle(Theme.sub)
+            .background(Capsule().fill(Theme.raised))
+            .contentShape(.capsule)
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel("Use note \(text)")

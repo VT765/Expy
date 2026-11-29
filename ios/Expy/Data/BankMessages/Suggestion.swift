@@ -14,5 +14,13 @@ struct Suggestion: Codable, Identifiable, Equatable {
     var reference: String?
     /// An entry with the same day, amount and kind already exists.
     var possibleDuplicate = false
-    var receivedAt = Date.now
+    /// Spent (partly) on others. Optional so items saved before this existed still load.
+    var forOthers: Bool?
+    /// With `forOthers`: how much was for others; nil = all of it.
+    var othersAmount: Double?
+    /// With `forOthers`: who the share is for; nil = others in general.
+    var personId: String?
+
+    /// An expense marked Others.
+    var isForOthers: Bool { kind == .expense && forOthers == true }
 }

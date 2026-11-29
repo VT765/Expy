@@ -1,5 +1,4 @@
 import AppIntents
-import SwiftData
 
 /// Zero-setup shortcuts: appear in the Shortcuts app and Siri automatically.
 struct ExpyShortcuts: AppShortcutsProvider {

@@ -9,7 +9,7 @@ struct DatePickSheet: View {
         VStack(spacing: 16) {
             DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
                 .datePickerStyle(.graphical)
-                .tint(.white)
+                .tint(Theme.highlight)
             PrimaryButton(title: "Use this date", action: done)
         }
         .padding(Theme.gutter)

@@ -22,7 +22,7 @@ struct SettingsRow<Trailing: View>: View {
     private var content: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.app(16, .semibold)).foregroundStyle(destructive ? Theme.danger : .white)
+                Text(title).font(.app(16, .semibold)).foregroundStyle(destructive ? Theme.danger : Theme.ink)
                 if let subtitle { Text(subtitle).font(.tFootnote).foregroundStyle(Theme.sub).multilineTextAlignment(.leading) }
             }
             Spacer(minLength: 8)

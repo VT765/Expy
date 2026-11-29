@@ -14,4 +14,6 @@ struct BackupFile: Codable {
     var settings: SettingsDTO?
     var accounts: [AccountDTO]? = nil
     var recurring: [RecurringRuleDTO]? = nil
+    /// Missing in backups made before people existed.
+    var people: [PersonDTO]? = nil
 }

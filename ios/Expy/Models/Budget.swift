@@ -1,9 +1,9 @@
 import Foundation
 import SwiftData
 
-typealias Budget = SchemaV4.Budget
+typealias Budget = SchemaV6.Budget
 
-extension SchemaV4 {
+extension SchemaV6 {
     @Model
     final class Budget {
         @Attribute(.unique) var id: String

@@ -7,7 +7,7 @@ struct TopExpenseRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            EmojiCircle(emoji: category?.emoji ?? "✨", colorHex: category?.colorHex ?? "#9DB0C4", size: 38)
+            CategoryCircle(category: category, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.note.isEmpty ? (category?.name ?? "Other") : entry.note).font(.tBodySemibold).lineLimit(1)
                 Text("\(category?.name ?? "Other") · \(Fmt.shortDate(entry.date)), \(Fmt.time(entry.date))")

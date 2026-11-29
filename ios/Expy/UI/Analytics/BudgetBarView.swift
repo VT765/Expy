@@ -14,7 +14,7 @@ struct BudgetBarView: View {
                 Text("\(Fmt.money(line.spent)) / \(Fmt.money(line.amount))").font(.tFootnote).monospacedDigit()
                     .foregroundStyle(line.over ? Theme.danger : Theme.sub)
             }
-            FractionBar(fraction: line.pct, color: line.over ? Theme.danger : .white, height: big ? 10 : 6)
+            FractionBar(fraction: line.pct, color: line.over ? Theme.danger : Theme.highlight, height: big ? 10 : 6)
             Label {
                 Text(line.over ? "Over budget by \(Fmt.money(-line.remaining))"
                                : "\(Fmt.money(line.remaining)) left · \(Fmt.money(line.perDay))/day")

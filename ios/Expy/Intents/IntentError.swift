@@ -1,5 +1,5 @@
-import AppIntents
-import SwiftData
+import Foundation
+
 
 enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     case invalidAmount

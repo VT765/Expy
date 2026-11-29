@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Full-width primary button: white with black text, grey well when disabled.
+/// Full-width primary button: ivory with dark text, grey well when disabled.
 struct PrimaryButton: View {
     let title: String
     var role: Role = .primary
@@ -21,7 +21,7 @@ struct PrimaryButton: View {
                 }
                 .labelStyle(.titleAndIcon)
                 .opacity(isLoading ? 0 : 1)
-                ProgressView().tint(role == .primary ? .black : .white).opacity(isLoading ? 1 : 0)
+                ProgressView().tint(role == .primary ? Theme.onAccent : Theme.ink).opacity(isLoading ? 1 : 0)
             }
             .font(.app(16, .bold))
             .frame(maxWidth: .infinity, minHeight: 56)
@@ -34,14 +34,14 @@ struct PrimaryButton: View {
 
     private var background: Color {
         if !isEnabled { return Theme.well }
-        return role == .primary ? .white : Theme.raised
+        return role == .primary ? Theme.accent : Theme.raised
     }
 
     private var foreground: Color {
         if !isEnabled { return Theme.faint }
         return switch role {
-        case .primary: .black
-        case .secondary: .white
+        case .primary: Theme.onAccent
+        case .secondary: Theme.ink
         case .destructive: Theme.danger
         }
     }

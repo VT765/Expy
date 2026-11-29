@@ -3,7 +3,7 @@ import OSLog
 import SwiftData
 
 enum Persistence {
-    static let schema = Schema(versionedSchema: SchemaV4.self)
+    static let schema = Schema(versionedSchema: SchemaV6.self)
 
     static let container: ModelContainer = {
         let config = ModelConfiguration(schema: schema)
@@ -19,7 +19,7 @@ enum Persistence {
     /// failed migration can be recovered by hand from Application Support.
     private static func snapshotBeforeMigration(_ store: URL) {
         let fm = FileManager.default
-        let dir = store.deletingLastPathComponent().appendingPathComponent("PreMigrationV4", isDirectory: true)
+        let dir = store.deletingLastPathComponent().appendingPathComponent("PreMigrationV6", isDirectory: true)
         guard fm.fileExists(atPath: store.path), !fm.fileExists(atPath: dir.path) else { return }
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)

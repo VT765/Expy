@@ -41,4 +41,15 @@ struct AmountInputTests {
         let c = TestData.calendar.dateComponents([.day, .hour, .minute], from: result)
         #expect(c.day == 1 && c.hour == 22 && c.minute == 40)
     }
+
+    @Test func keyboardAndPastedInputFollowTheSameRules() {
+        #expect(AmountInput.sanitized("1950.00") == "1950.00")
+        #expect(AmountInput.sanitized("0080") == "80")
+        #expect(AmountInput.sanitized("12.345") == "12.34")
+        #expect(AmountInput.sanitized("1.2.3") == "1.23")
+        #expect(AmountInput.sanitized("₹1,950.50") == "1950.50")
+        #expect(AmountInput.sanitized("12,5") == "12.5")
+        #expect(AmountInput.sanitized("1234567890") == "123456789")
+        #expect(AmountInput.sanitized("abc") == "")
+    }
 }

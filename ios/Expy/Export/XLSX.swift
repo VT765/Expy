@@ -52,17 +52,20 @@ enum XLSX {
         let n = rows.count
         let last = max(2, n + 1)
         func T(_ c: String) -> String { "Transactions!$\(c)$2:$\(c)$\(last)" }
-        let spent = rows.filter { $0.type == "Expense" }.map(\.amount).reduce(0, +)
+        // My spending excludes money spent on others; that gets its own line.
+        let spent = rows.filter(\.isMine).map(\.amount).reduce(0, +)
+        let others = rows.filter(\.isForOthers).map(\.amount).reduce(0, +)
+        let mine = "\(T("C")),\"Expense\",\(T("H")),\"Me\""
         let credit = rows.filter { $0.type == "Credit" }.map(\.amount).reduce(0, +)
         let days = range.end == .distantFuture
             ? max(1, (rows.last.map { Periods.days(rows[0].date, $0.date) } ?? 0) + 1)
             : Periods.days(range.start, min(range.end, Date.now))
 
         // Transactions
-        var tx: [[Cell]] = [["Date", "Time", "Type", "Category", "Account", "Note", "Amount"].map { .text($0) }]
+        var tx: [[Cell]] = [["Date", "Time", "Type", "Category", "Account", "Note", "Amount", "For"].map { .text($0) }]
         for r in rows {
             tx.append([.date(r.date, style: 2), .text(r.time), .text(r.type), .text(r.category), .text(r.account), .text(r.note),
-                       .number(r.amount, style: 3)])
+                       .number(r.amount, style: 3), .text(r.forWhom)])
         }
 
         // Summary
@@ -70,29 +73,30 @@ enum XLSX {
             [.text("Metric"), .text("Value")],
             [.text("Period"), .text(label)],
             [.text("Generated"), .text(DateFormatter.localizedString(from: Date.now, dateStyle: .medium, timeStyle: .short))],
-            [.text("Total expenses"), .formula("SUMIFS(\(T("G")),\(T("C")),\"Expense\")", cached: spent, style: 3)],
+            [.text("My spending"), .formula("SUMIFS(\(T("G")),\(mine))", cached: spent, style: 3)],
+            [.text("Spent on Others"), .formula("SUMIFS(\(T("G")),\(T("C")),\"Expense\",\(T("H")),\"Others\")", cached: others, style: 3)],
             [.text("Total credits"), .formula("SUMIFS(\(T("G")),\(T("C")),\"Credit\")", cached: credit, style: 3)],
-            [.text("Net spent"), .formula("B4-B5", cached: spent - credit, style: 3)],
+            [.text("Net (my spending − credits)"), .formula("B4-B6", cached: spent - credit, style: 3)],
             [.text("Entries"), .formula("COUNTA(\(T("A")))", cached: Double(n), style: 0)],
             [.text("Days"), .number(Double(days), style: 0)],
-            [.text("Average per day"), .formula("B4/B8", cached: spent / Double(days), style: 3)],
+            [.text("My spending per day"), .formula("B4/B9", cached: spent / Double(days), style: 3)],
         ]
 
         // By Category
-        var byCat: [[Cell]] = [["Category", "Expenses", "% of total", "Entries"].map { .text($0) }]
+        var byCat: [[Cell]] = [["Category", "My spending", "% of total", "Entries"].map { .text($0) }]
         let catEnd = categories.count + 1
         for (i, name) in categories.enumerated() {
             let r = i + 2
-            let total = rows.filter { $0.type == "Expense" && $0.category == name }.map(\.amount).reduce(0, +)
-            let count = rows.filter { $0.type == "Expense" && $0.category == name }.count
+            let total = rows.filter { $0.isMine && $0.category == name }.map(\.amount).reduce(0, +)
+            let count = rows.filter { $0.isMine && $0.category == name }.count
             byCat.append([.text(name),
-                          .formula("SUMIFS(\(T("G")),\(T("C")),\"Expense\",\(T("D")),A\(r))", cached: total, style: 3),
+                          .formula("SUMIFS(\(T("G")),\(mine),\(T("D")),A\(r))", cached: total, style: 3),
                           .formula("IF($B$\(catEnd + 1)=0,0,B\(r)/$B$\(catEnd + 1))", cached: spent > 0 ? total / spent : 0, style: 4),
-                          .formula("COUNTIFS(\(T("C")),\"Expense\",\(T("D")),A\(r))", cached: Double(count), style: 0)])
+                          .formula("COUNTIFS(\(mine),\(T("D")),A\(r))", cached: Double(count), style: 0)])
         }
         byCat.append([.text("Total"), .formula("SUM(B2:B\(catEnd))", cached: spent, style: 3),
                       .formula("SUM(C2:C\(catEnd))", cached: spent > 0 ? 1 : 0, style: 4),
-                      .formula("SUM(D2:D\(catEnd))", cached: Double(rows.filter { $0.type == "Expense" }.count), style: 0)])
+                      .formula("SUM(D2:D\(catEnd))", cached: Double(rows.filter(\.isMine).count), style: 0)])
 
         // Daily (≤ 92 days) or Monthly
         let span = (rows.last?.date.timeIntervalSince(rows.first!.date) ?? 0) / 86400
@@ -102,17 +106,17 @@ enum XLSX {
         for r in rows {
             let key = daily ? cal.startOfDay(for: r.date) : cal.date(from: cal.dateComponents([.year, .month], from: r.date))!
             var g = groups[key] ?? (0, 0)
-            if r.type == "Expense" { g.e += r.amount } else if r.type == "Credit" { g.c += r.amount }
+            if r.isMine { g.e += r.amount } else if r.type == "Credit" { g.c += r.amount }
             groups[key] = g
         }
         let keys = groups.keys.sorted()
-        var per: [[Cell]] = [[daily ? "Date" : "Month", "Expenses", "Credits", "Net"].map { .text($0) }]
+        var per: [[Cell]] = [[daily ? "Date" : "Month", "My spending", "Credits", "Net"].map { .text($0) }]
         for (i, k) in keys.enumerated() {
             let r = i + 2
             let g = groups[k]!
             let match = daily ? "\(T("A")),A\(r)" : "\(T("A")),\">=\"&A\(r),\(T("A")),\"<\"&EDATE(A\(r),1)"
             per.append([.date(k, style: daily ? 2 : 5),
-                        .formula("SUMIFS(\(T("G")),\(T("C")),\"Expense\",\(match))", cached: g.e, style: 3),
+                        .formula("SUMIFS(\(T("G")),\(mine),\(match))", cached: g.e, style: 3),
                         .formula("SUMIFS(\(T("G")),\(T("C")),\"Credit\",\(match))", cached: g.c, style: 3),
                         .formula("B\(r)-C\(r)", cached: g.e - g.c, style: 3)])
         }
@@ -121,8 +125,8 @@ enum XLSX {
                     .formula("SUM(C2:C\(pEnd))", cached: credit, style: 3), .formula("SUM(D2:D\(pEnd))", cached: spent - credit, style: 3)])
 
         let sheets: [(String, String)] = [
-            ("Transactions", sheet(tx, widths: [13, 10, 10, 18, 18, 36, 14], styleRow: [0: 1], autoFilter: "A1:G\(max(1, n + 1))")),
-            ("Summary", sheet(summary, widths: [22, 22], styleRow: [0: 1])),
+            ("Transactions", sheet(tx, widths: [13, 10, 10, 18, 18, 36, 14, 9], styleRow: [0: 1], autoFilter: "A1:H\(max(1, n + 1))")),
+            ("Summary", sheet(summary, widths: [28, 22], styleRow: [0: 1])),
             ("By Category", sheet(byCat, widths: [20, 16, 12, 10], styleRow: [0: 1, byCat.count - 1: 6])),
             (daily ? "Daily" : "Monthly", sheet(per, widths: [14, 16, 16, 16], styleRow: [0: 1, per.count - 1: 6])),
         ]
@@ -137,7 +141,7 @@ enum XLSX {
         zip.add("_rels/.rels", #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#)
         zip.add("xl/workbook.xml", #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>"# +
             sheets.enumerated().map { #"<sheet name="\#(xml($0.element.0))" sheetId="\#($0.offset + 1)" r:id="rId\#($0.offset + 1)"/>"# }.joined() +
-            #"</sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Transactions!$A$1:$G$\#(max(1, n + 1))</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>"#)
+            #"</sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Transactions!$A$1:$H$\#(max(1, n + 1))</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>"#)
         zip.add("xl/_rels/workbook.xml.rels", #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"# +
             (1...sheets.count).map { #"<Relationship Id="rId\#($0)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet\#($0).xml"/>"# }.joined() +
             #"<Relationship Id="rId\#(sheets.count + 1)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>"#)

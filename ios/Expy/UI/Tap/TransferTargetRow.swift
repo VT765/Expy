@@ -20,7 +20,6 @@ struct TransferTargetRow: View {
         }
         .scrollIndicators(.hidden)
         .frame(height: 44)
-        .excludedFromPageSwipe()
     }
 
     private func pick(_ id: String) {

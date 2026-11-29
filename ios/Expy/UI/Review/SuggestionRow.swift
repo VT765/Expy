@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Emoji, who/what, "HDFC ·6821 · 23 Nov · Food", amount, then Add / Dismiss.
+/// Emoji, who/what (with an Others tag when it's for someone else),
+/// "HDFC ·6821 · 23 Nov · Food", amount, then Add / Dismiss.
 struct SuggestionRow: View {
     let suggestion: Suggestion
     let category: ExpenseCategory?
@@ -15,15 +16,18 @@ struct SuggestionRow: View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: edit) {
                 HStack(spacing: 12) {
-                    EmojiCircle(emoji: category?.emoji ?? "✨", colorHex: category?.colorHex ?? "#9DB0C4", size: 40)
+                    CategoryCircle(category: category, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(suggestion.note.isEmpty ? (category?.name ?? "Bank transaction") : suggestion.note)
-                            .font(.tBodySemibold).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(suggestion.note.isEmpty ? (category?.name ?? "Bank transaction") : suggestion.note)
+                                .font(.tBodySemibold).lineLimit(1)
+                            if suggestion.isForOthers { OthersTag() }
+                        }
                         Text(detail).font(.tFootnote).foregroundStyle(Theme.sub).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     Text((credit ? "+" : "") + Fmt.money(suggestion.amount)).font(.app(16, .bold)).monospacedDigit()
-                        .foregroundStyle(credit ? Theme.positive : .white)
+                        .foregroundStyle(credit ? Theme.positive : Theme.ink)
                 }
                 .contentShape(.rect)
             }
@@ -31,13 +35,13 @@ struct SuggestionRow: View {
             .accessibilityHint("Edit before adding")
             if suggestion.possibleDuplicate {
                 Label("Looks like an entry you already have", systemImage: "exclamationmark.triangle.fill")
-                    .font(.tFootnote).foregroundStyle(Color(hex: "#FFB340"))
+                    .font(.tFootnote).foregroundStyle(Theme.warning)
             }
             HStack(spacing: 10) {
                 Button("Dismiss", systemImage: "xmark", action: dismiss)
                     .buttonStyle(.bordered).tint(Theme.sub)
                 Button("Add", systemImage: "checkmark", action: add)
-                    .buttonStyle(.borderedProminent).tint(Theme.positive).foregroundStyle(.black)
+                    .buttonStyle(.borderedProminent).tint(Theme.positive).foregroundStyle(Theme.onAccent)
             }
             .font(.app(14, .semibold))
             .controlSize(.regular)

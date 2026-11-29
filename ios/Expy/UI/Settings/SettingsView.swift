@@ -2,6 +2,8 @@ import SwiftUI
 
 /// iOS grouped settings in the reference style: grey uppercase section labels,
 /// each row its own card, title left, grey value + › right. Lives in its own tab.
+/// Quick Launch, Accounts, Security, General and Budget are on the main page;
+/// Recurring, Categories, iCloud backup and Data each open their own page.
 struct SettingsView: View {
     var body: some View {
         NavigationStack {
@@ -12,12 +14,16 @@ struct SettingsView: View {
                         SettingsLinkRow(title: "Bank SMS & email", subtitle: "Suggest entries from bank messages", route: .bankMessages)
                     }
                     AccountsSection()
-                    RecurringSection()
                     SecuritySettingsSection()
+                    GeneralSettingsSection()
                     BudgetSettingsSection()
-                    CategoriesSection()
-                    CloudBackupSection()
-                    DataSettingsSection()
+                    SettingsSection(title: "More") {
+                        PeopleLinkRow()
+                        SettingsLinkRow(title: "Recurring", subtitle: "Rent, subscriptions, EMIs, salary", route: .recurring)
+                        SettingsLinkRow(title: "Categories", subtitle: "Edit, reorder, convert to Others", route: .categories)
+                        SettingsLinkRow(title: "iCloud Drive backup", subtitle: "Automatic backups to iCloud Drive", route: .cloudBackup)
+                        SettingsLinkRow(title: "Data", subtitle: "Export to Excel or CSV, back up, restore, erase", route: .data)
+                    }
                     Text("Expy \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · data stays on this iPhone")
                         .font(.tFootnote).foregroundStyle(Theme.faint)
                         .frame(maxWidth: .infinity).padding(.vertical, 36)
@@ -44,6 +50,11 @@ struct SettingsView: View {
         case .bankMessages: BankMessagesView()
         case .categoryBudgets: CategoryBudgetsView()
         case .importStatement: StatementImportView()
+        case .recurring: SettingsPage(title: "Recurring") { RecurringSection() }
+        case .categories: SettingsPage(title: "Categories") { CategoriesSection() }
+        case .cloudBackup: SettingsPage(title: "iCloud Drive backup") { CloudBackupSection() }
+        case .data: SettingsPage(title: "Data") { DataSettingsSection() }
+        case .people: PeopleView()
         }
     }
 }

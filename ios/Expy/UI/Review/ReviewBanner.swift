@@ -14,7 +14,7 @@ struct ReviewBanner: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.app(13, .semibold)).foregroundStyle(Theme.sub).accessibilityHidden(true)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 16).frame(minHeight: 52)
             .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
             .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.positive.opacity(0.35), lineWidth: 1))

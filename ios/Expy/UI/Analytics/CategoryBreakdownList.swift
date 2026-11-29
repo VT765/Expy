@@ -7,6 +7,9 @@ struct CategoryBreakdownList: View {
     let totals: [CategoryTotal]
     let previous: [CategoryTotal]
     let categories: [String: ExpenseCategory]
+    var shareOf = "spending"
+    /// Tapping a row passes its category id.
+    var open: ((String) -> Void)?
 
     var body: some View {
         let before = Dictionary(previous.map { ($0.categoryId, $0.total) }, uniquingKeysWith: +)
@@ -14,7 +17,8 @@ struct CategoryBreakdownList: View {
         VStack(spacing: 14) {
             ForEach(totals) { t in
                 CategoryBreakdownRow(total: t, category: categories[t.categoryId],
-                                     barFraction: largest > 0 ? t.total / largest : 0, previous: before[t.categoryId])
+                                     barFraction: largest > 0 ? t.total / largest : 0, previous: before[t.categoryId], shareOf: shareOf,
+                                     open: open.map { open in { open(t.categoryId) } })
             }
         }
     }

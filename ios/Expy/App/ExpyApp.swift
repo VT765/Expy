@@ -18,16 +18,24 @@ struct ExpyApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .preferredColorScheme(.dark)
-                .tint(.white)
+                // Follows the system appearance: light (blue, black, white) or dark.
+                .tint(Theme.highlight)
                 .onOpenURL(perform: open)
+                // Past midnight with the app open: today and the week move on for the widgets.
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in WidgetSync.shared.refresh() }
         }
         .modelContainer(Persistence.container)
         .onChange(of: phase) { _, newPhase in phaseChanged(newPhase) }
     }
 
-    /// expy://add?amount=80&cat=Food&type=expense&note=Chai
+    /// expy://add?amount=80&cat=Food&type=expense&note=Chai opens Tap (prefilled
+    /// when it has values); expy://settings opens Settings. Widgets use both.
     private func open(_ url: URL) {
+        if url.host() == "settings" {
+            NotificationCenter.default.post(name: .showTab, object: AppTab.settings)
+            return
+        }
+        if url.host() == "add" { NotificationCenter.default.post(name: .showTab, object: AppTab.tap) }
         guard let p = Prefill(url: url) else { return }
         Prefill.pending = p
         NotificationCenter.default.post(name: .prefillEntry, object: p)
@@ -43,6 +51,8 @@ struct ExpyApp: App {
             LockManager.shared.willEnterForeground()
             RecurringEngine.processDue()
             CloudBackup.shared.backupIfStale()
+            // Covers a day change while Expy was closed.
+            WidgetSync.shared.refresh()
         default:
             break
         }

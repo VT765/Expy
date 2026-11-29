@@ -11,9 +11,9 @@ struct AccountChip: View {
             Label(account.name, systemImage: account.symbol)
                 .font(.app(15, .semibold))
                 .padding(.horizontal, 16).frame(minHeight: 44)
-                .foregroundStyle(selected ? .white : Theme.sub)
+                .foregroundStyle(selected ? Theme.ink : Theme.sub)
                 .background(Capsule().fill(Theme.raised))
-                .overlay(Capsule().strokeBorder(selected ? .white : .clear, lineWidth: 2))
+                .overlay(Capsule().strokeBorder(selected ? Theme.ink : .clear, lineWidth: 2))
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel("To \(account.name)")

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Day header ("TODAY … ₹1,829") or category header with count and share bar.
+/// Day header with its total inline ("MON 24 · ₹1,240"), or category header
+/// with count, total and share bar.
 struct HistorySectionHeader: View {
     let title: String
     let count: Int
@@ -12,19 +13,25 @@ struct HistorySectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(byCategory ? title : title.uppercased())
-                    .tracking(byCategory ? 0 : 1)
-                    .font(.app(13, byCategory ? .semibold : .regular))
-                    .foregroundStyle(byCategory ? .white : Theme.faint)
                 if byCategory {
+                    Text(title).font(.app(13, .semibold)).foregroundStyle(Theme.ink)
                     Text("· \(count)").font(.app(13)).foregroundStyle(Theme.faint)
+                    Spacer()
+                    Text(Fmt.flow(spending: total)).font(.app(13, .semibold))
+                        .foregroundStyle(total < -0.004 ? Theme.positive : Theme.ink)
+                } else {
+                    // The day's total right after its name; green "+" when more came in.
+                    (Text(title.uppercased()).foregroundStyle(Theme.faint)
+                     + Text("  ·  ").foregroundStyle(Theme.faint)
+                     + Text(Fmt.flow(spending: total)).foregroundStyle(total < -0.004 ? Theme.positive : Theme.sub))
+                        .tracking(1)
+                        .font(.app(13))
+                        .monospacedDigit()
+                    Spacer()
                 }
-                Spacer()
-                Text(Fmt.flow(spending: total)).font(.app(13, byCategory ? .semibold : .regular))
-                    .foregroundStyle(total < -0.004 ? Theme.positive : byCategory ? .white : Theme.faint)
             }
             if byCategory, share > 0 {
-                FractionBar(fraction: share, color: Color(hex: colorHex ?? "#9DB0C4"), height: 4)
+                FractionBar(fraction: share, color: Theme.category(colorHex ?? "#9DB0C4"), height: 4)
             }
         }
         .padding(.top, 10)

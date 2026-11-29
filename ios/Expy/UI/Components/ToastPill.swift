@@ -11,9 +11,9 @@ struct ToastPill: View {
                 Text(toast.message).font(.app(14, .semibold)).lineLimit(2)
                 Button(label, action: runAction)
                     .font(.app(14, .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).frame(minHeight: 32)
-                    .background(Capsule().fill(.black))
+                    .background(Capsule().fill(Theme.onAccent))
                     .frame(minHeight: 44)
                     .contentShape(.capsule)
             }

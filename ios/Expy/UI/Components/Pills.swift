@@ -16,8 +16,8 @@ struct Pills<T: Hashable>: View {
                         .font(.app(13, .semibold))
                         .padding(.horizontal, 14)
                         .frame(height: quiet ? 32 : 43)
-                        .foregroundStyle(on ? (quiet ? .white : .black) : Theme.faint)
-                        .background(Capsule().fill(on ? (quiet ? Theme.raised : .white) : (quiet ? .clear : Theme.raised)))
+                        .foregroundStyle(on ? (quiet ? Theme.ink : Theme.onAccent) : Theme.faint)
+                        .background(Capsule().fill(on ? (quiet ? Theme.raised : Theme.accent) : (quiet ? .clear : Theme.raised)))
                         .frame(minHeight: 44)
                         .contentShape(.rect)
                 }

@@ -1,6 +1,5 @@
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct AccountEditor: View {
     let account: Account?
@@ -38,7 +37,7 @@ struct AccountEditor: View {
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised))
                     }
                     TitledGroup(title: "Balance as of") {
-                        DatePicker("", selection: $asOf, in: ...Date.now).labelsHidden().tint(.white)
+                        DatePicker("", selection: $asOf, in: ...Date.now).labelsHidden().tint(Theme.highlight)
                     }
                     Text("Entries on this account dated after this moment adjust the balance. Older entries, like a past statement you import, don't change it.")
                         .font(.tFootnote).foregroundStyle(Theme.sub)

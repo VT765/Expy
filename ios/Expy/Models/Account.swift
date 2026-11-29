@@ -1,9 +1,9 @@
 import Foundation
 import SwiftData
 
-typealias Account = SchemaV4.Account
+typealias Account = SchemaV6.Account
 
-extension SchemaV4 {
+extension SchemaV6 {
     /// A bank account or cash wallet. Balance = opening balance (as of
     /// `openingDate`) plus the effect of every entry dated on or after it.
     @Model

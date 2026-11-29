@@ -61,14 +61,14 @@ struct RecurringRuleEditor: View {
                         Pills(options: RecurrenceFrequency.allCases.map { ($0, $0.label) }, selection: $draft.frequency)
                     }
                     DatePicker(rule == nil ? "First date" : "Starts", selection: $draft.startDate, displayedComponents: .date)
-                        .tint(.white).font(.tBody)
+                        .tint(Theme.highlight).font(.tBody)
                     if rule == nil && draft.startDate < Calendar.current.startOfDay(for: .now) {
                         Text("Past dates are added to History right away.").font(.tFootnote).foregroundStyle(Theme.sub)
                     }
                     Toggle("Ends", isOn: $hasEnd).tint(Theme.positive).font(.tBody)
                     if hasEnd {
                         DatePicker("Last date", selection: $endDate, in: draft.startDate..., displayedComponents: .date)
-                            .tint(.white).font(.tBody)
+                            .tint(Theme.highlight).font(.tBody)
                     }
                     Toggle(isOn: $draft.remind) {
                         VStack(alignment: .leading, spacing: 2) {

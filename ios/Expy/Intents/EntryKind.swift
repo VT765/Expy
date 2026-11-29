@@ -1,5 +1,4 @@
 import AppIntents
-import SwiftData
 
 enum EntryKind: String, AppEnum {
     case debit, credit

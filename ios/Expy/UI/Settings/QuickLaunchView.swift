@@ -64,7 +64,7 @@ struct QuickLaunchView: View {
                     Text("Open the Settings app")
                         .font(.tBodySemibold)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.ink)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.raised))
                 }
                 .buttonStyle(PressableStyle())

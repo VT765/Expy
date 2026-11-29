@@ -18,7 +18,7 @@ struct NumPadKey: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: height)
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
             .background(RoundedRectangle(cornerRadius: 20).fill(Theme.raised))
         }
         .buttonStyle(NumPadKeyStyle())

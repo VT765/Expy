@@ -12,6 +12,10 @@ struct BankMessagesView: View {
                 Text("iOS doesn't let apps read your SMS or email. A Shortcuts automation can, and it passes each bank message to Expy, which suggests the entry in History → To review.")
                     .font(.tFootnote).foregroundStyle(Theme.sub)
 
+                SettingsSection(title: "Last message") {
+                    LastBankMessageRow()
+                }
+
                 SettingsSection(title: "Review") {
                     SettingsRow(title: "Add without review", subtitle: "Log straight into History when the account is known and it isn't a duplicate",
                                 chevron: false, action: nil) {

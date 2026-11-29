@@ -32,7 +32,7 @@ final class ReviewInbox {
 
     /// Turns a parsed message into a suggestion: account, category guess, duplicate check.
     /// Returns nil when the same reference was already handled.
-    func suggestion(from p: ParsedBankMessage, now: Date = .now) -> Suggestion? {
+    func suggestion(from p: ParsedBankMessage) -> Suggestion? {
         if let ref = p.reference, seenRefs.contains(ref) { return nil }
         let store = DataStore.shared
         let account = BankAccountMatcher.account(last4: p.last4, bank: p.bank, among: store.activeAccounts)
@@ -46,7 +46,7 @@ final class ReviewInbox {
             $0.kind == p.kind && $0.amountPaise == paise && Calendar.current.isDate($0.date, inSameDayAs: p.date)
         }
         return Suggestion(kind: p.kind, amount: p.amount, date: p.date, accountId: account?.id, categoryId: category, note: note,
-                          last4: p.last4, bank: p.bank, reference: p.reference, possibleDuplicate: duplicate, receivedAt: now)
+                          last4: p.last4, bank: p.bank, reference: p.reference, possibleDuplicate: duplicate)
     }
 
     func add(_ s: Suggestion) {
@@ -55,20 +55,46 @@ final class ReviewInbox {
         persist()
     }
 
-    /// Logs the (possibly edited) suggestion and remembers its account for those digits.
+    /// Logs the (possibly edited) suggestion and remembers its account for
+    /// those digits. Marked Others with a smaller amount, it becomes my part
+    /// plus an Others part, like Tap. Returns the entries made (for Undo).
     @discardableResult
-    func accept(_ s: Suggestion) -> Entry {
+    func accept(_ s: Suggestion) -> [Entry] {
         markSeen(s.reference)
         BankAccountMatcher.remember(last4: s.last4, accountId: s.accountId)
-        let e = DataStore.shared.addEntry(kind: s.kind, amount: s.amount, categoryId: s.categoryId, note: s.note, date: s.date,
-                                          accountId: s.accountId)
+        let store = DataStore.shared
+        var made: [Entry] = []
+        if s.isForOthers {
+            let parts = OthersSplit.split(total: s.amount, others: s.othersAmount)
+            let splitId = parts.mine > 0 ? "split_\(UUID().uuidString.lowercased())" : nil
+            if parts.mine > 0 {
+                made.append(store.addEntry(kind: s.kind, amount: parts.mine, categoryId: s.categoryId, note: s.note,
+                                           date: s.date, accountId: s.accountId, splitId: splitId))
+            }
+            made.append(store.addEntry(kind: s.kind, amount: parts.others, categoryId: s.categoryId, note: s.note,
+                                       date: s.date, accountId: s.accountId, forOthers: true,
+                                       personId: s.personId.flatMap(store.person)?.id, splitId: splitId))
+        } else {
+            made.append(store.addEntry(kind: s.kind, amount: s.amount, categoryId: s.categoryId, note: s.note,
+                                       date: s.date, accountId: s.accountId))
+        }
         items.removeAll { $0.id == s.id }
         persist()
-        return e
+        return made
     }
 
-    func acceptAll() {
-        for s in items where !s.possibleDuplicate { accept(s) }
+    /// Adds every suggestion that doesn't look like a duplicate; returns what
+    /// was added so it can be undone.
+    @discardableResult
+    func acceptAll() -> [(suggestion: Suggestion, entries: [Entry])] {
+        items.filter { !$0.possibleDuplicate }.map { s in (s, accept(s)) }
+    }
+
+    /// Puts a suggestion back on the list (Undo after Add or Dismiss).
+    func restore(_ s: Suggestion) {
+        guard !items.contains(where: { $0.id == s.id }) else { return }
+        items.insert(s, at: 0)
+        persist()
     }
 
     func dismiss(_ s: Suggestion) {

@@ -6,6 +6,8 @@ extension DataStore {
     /// Debug builds only; triggered by the -seedDemo launch argument.
     func seedDemo() {
         seedDemoTransfer()
+        seedDemoOthers()
+        seedDemoPeople()
         seedDemoRecurring()
         guard fetch(Entry.self).isEmpty else { return }
         let cal = Calendar.current
@@ -51,6 +53,35 @@ extension DataStore {
         context.insert(rent)
         context.insert(netflix)
         save()
+    }
+
+    /// A few recent purchases marked as spent on others, once.
+    private func seedDemoOthers() {
+        let others = fetch(Entry.self).filter(\.forOthers)
+        guard others.isEmpty else { return }
+        let recent = fetch(Entry.self, #Predicate { $0.deletedAt == nil }).filter { $0.kind == .expense }
+            .sorted { $0.date > $1.date }
+        for (e, who) in zip(recent.dropFirst(2).prefix(3), ["bhai", "Mummy", "Didi"]) {
+            e.forOthers = true
+            e.note = e.note.isEmpty ? who : "\(e.note) · \(who)"
+        }
+        save()
+    }
+
+    /// Rahul the roommate: a Blinkit order split in half and part paid back, once.
+    private func seedDemoPeople() {
+        guard fetch(Person.self).isEmpty else { return }
+        let rahul = addPerson(name: "Rahul")
+        addPerson(name: "Priya")
+        let cal = Calendar.current
+        let day = cal.date(byAdding: .day, value: -2, to: .now)!
+        let bank = activeAccounts.first { !$0.isCash }?.id
+        addEntry(kind: .expense, amount: 107, categoryId: "cat_groceries", note: "Blinkit", date: day, accountId: bank, splitId: "split_demo")
+        addEntry(kind: .expense, amount: 107, categoryId: "cat_groceries", note: "Blinkit", date: day, accountId: bank,
+                 forOthers: true, personId: rahul.id, splitId: "split_demo")
+        addEntry(kind: .expense, amount: 650, categoryId: "cat_bills", note: "Electricity", date: cal.date(byAdding: .day, value: -6, to: .now)!,
+                 accountId: bank, forOthers: true, personId: rahul.id)
+        settleUp(rahul, amount: 300, accountId: bank, date: cal.date(byAdding: .day, value: -1, to: .now)!, note: "UPI")
     }
 
     /// The sample HDFC UPI SMS, waiting in the review list (-demoInbox).

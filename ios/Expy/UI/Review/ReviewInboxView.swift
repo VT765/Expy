@@ -43,20 +43,22 @@ struct ReviewInboxView: View {
     private func close() { dismiss() }
 
     private func add(_ s: Suggestion) {
-        withAnimation { inbox.accept(s) }
+        var entries: [Entry] = []
+        withAnimation { entries = inbox.accept(s) }
         Haptics.success()
-        ToastCenter.shared.show("Added \(Fmt.money(s.amount))")
+        ReviewToast.added(s, entries: entries, categoryName: categories.first { $0.id == s.categoryId }?.name)
     }
 
     private func remove(_ s: Suggestion) {
         withAnimation { inbox.dismiss(s) }
         Haptics.soft()
+        ReviewToast.dismissed(s)
     }
 
     private func addAll() {
-        let n = inbox.items.count { !$0.possibleDuplicate }
-        withAnimation { inbox.acceptAll() }
+        var batch: [(suggestion: Suggestion, entries: [Entry])] = []
+        withAnimation { batch = inbox.acceptAll() }
         Haptics.success()
-        ToastCenter.shared.show("Added \(n) \(n == 1 ? "entry" : "entries")")
+        ReviewToast.addedAll(batch)
     }
 }

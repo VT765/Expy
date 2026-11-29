@@ -35,24 +35,31 @@ enum Exporter {
         let store = DataStore.shared
         let cats = Dictionary(store.fetch(ExpenseCategory.self).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let accounts = Dictionary(store.fetch(Account.self).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let people = Dictionary(store.fetch(Person.self).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         return store.fetch(Entry.self, #Predicate { $0.deletedAt == nil })
             .filter { range.contains($0.date) }
             .sorted { $0.date < $1.date }
             .map { e in
                 let account = e.accountId.flatMap { accounts[$0] } ?? ""
-                return ExportRow(date: e.date, time: Fmt.time(e.date), type: e.kind.rawValue.capitalized,
+                let person = e.personId.flatMap { people[$0] }
+                let forWhom = switch e.kind {
+                case .expense: e.forOthers ? (person.map { "Others · \($0)" } ?? "Others") : "Me"
+                case .credit: e.settlement ? person ?? "" : ""
+                case .transfer: ""
+                }
+                return ExportRow(date: e.date, time: Fmt.time(e.date), type: e.isSettlement ? "Repayment" : e.kind.rawValue.capitalized,
                                  category: e.isTransfer ? "Transfer" : cats[e.categoryId] ?? "Other",
                                  account: e.isTransfer ? "\(account) → \(e.toAccountId.flatMap { accounts[$0] } ?? "")" : account,
-                                 note: e.note, amount: e.amount)
+                                 note: e.note, amount: e.amount, forWhom: forWhom)
             }
     }
 
     static func csv(_ rows: [ExportRow]) -> String {
         func esc(_ s: String) -> String { s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) ? "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\"" : s }
         let day = DateFormatter(); day.dateFormat = "yyyy-MM-dd"
-        let header = "Date,Time,Type,Category,Account,Note,Amount (INR)"
+        let header = "Date,Time,Type,Category,Account,Note,Amount (INR),For"
         let lines = rows.map { r in
-            [day.string(from: r.date), r.time, r.type, r.category, r.account, r.note, String(r.amount)].map(esc).joined(separator: ",")
+            [day.string(from: r.date), r.time, r.type, r.category, r.account, r.note, String(r.amount), r.forWhom].map(esc).joined(separator: ",")
         }
         return "\u{FEFF}" + ([header] + lines).joined(separator: "\n")
     }

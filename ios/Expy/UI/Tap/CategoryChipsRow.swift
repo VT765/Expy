@@ -18,9 +18,10 @@ struct CategoryChipsRow: View {
             }
             .scrollIndicators(.hidden)
             .frame(height: 44)
-            .excludedFromPageSwipe()
             .onAppear { proxy.scrollTo(selectedId, anchor: .center) }
             .onChange(of: selectedId) { _, id in withAnimation { proxy.scrollTo(id, anchor: .center) } }
+            // The order follows use, so a save can move the selected chip: bring it back into view.
+            .onChange(of: categories.map(\.id)) { _, _ in withAnimation { proxy.scrollTo(selectedId, anchor: .center) } }
         }
     }
 }

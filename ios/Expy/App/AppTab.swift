@@ -5,7 +5,7 @@ enum AppTab: Int, CaseIterable, Hashable {
     var title: String {
         switch self {
         case .history: "History"
-        case .tap: "Tap"
+        case .tap: "Home"
         case .analytics: "Analytics"
         case .settings: "Settings"
         }
@@ -14,7 +14,7 @@ enum AppTab: Int, CaseIterable, Hashable {
     var icon: String {
         switch self {
         case .history: "list.bullet"
-        case .tap: "scope"
+        case .tap: "house"
         case .analytics: "chart.line.uptrend.xyaxis"
         case .settings: "gearshape"
         }

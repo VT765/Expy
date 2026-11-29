@@ -9,9 +9,9 @@ struct QuickLaunchStep: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("\(number)")
                 .font(.app(13, .bold))
-                .foregroundStyle(.black)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(.white))
+                .background(Circle().fill(Theme.accent))
                 .accessibilityHidden(true)
             Text(text).font(.tBody).fixedSize(horizontal: false, vertical: true)
         }
