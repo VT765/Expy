@@ -8,7 +8,7 @@ struct PersonDetailView: View {
     @Query(filter: #Predicate<Entry> { $0.deletedAt == nil }) private var entries: [Entry]
     @Query private var people: [Person]
     @Query private var categories: [ExpenseCategory]
-    @State private var settling = false
+    @State private var sheet: SettleUpSheet.Mode?
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmingDelete = false
@@ -33,9 +33,14 @@ struct PersonDetailView: View {
                             .foregroundStyle(owed > 0 ? Theme.ink : Theme.danger)
                             .contentTransition(.numericText())
                     }
-                    PrimaryButton(title: "Settle up", icon: "checkmark.circle") { settling = true }
-                        .disabled(owed <= 0.004)
-                        .padding(.top, 6)
+                    HStack(spacing: 10) {
+                        PrimaryButton(title: "Lend", role: .secondary, icon: "arrow.up.forward") { sheet = .lend }
+                            .accessibilityHint("Record money you gave \(name)")
+                        PrimaryButton(title: "Settle up", icon: "checkmark.circle") { sheet = .settle }
+                            .disabled(owed <= 0.004)
+                            .accessibilityHint("Record money \(name) paid you back")
+                    }
+                    .padding(.top, 6)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(18)
@@ -44,7 +49,7 @@ struct PersonDetailView: View {
                 .accessibilityElement(children: .contain)
 
                 SettingsSection(title: "History",
-                                hint: history.isEmpty ? "Shares you pay for \(name) and money they pay back show up here." : nil) {
+                                hint: history.isEmpty ? "Shares you pay for \(name), money you lend them and what they pay back show up here." : nil) {
                     if !history.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(history) { e in
@@ -80,8 +85,8 @@ struct PersonDetailView: View {
                 .tint(Theme.ink)
             }
         }
-        .sheet(isPresented: $settling) {
-            if let person { SettleUpSheet(person: person, owed: owed) }
+        .sheet(item: $sheet) { mode in
+            if let person { SettleUpSheet(person: person, owed: owed, mode: mode) }
         }
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $newName).textInputAutocapitalization(.words)

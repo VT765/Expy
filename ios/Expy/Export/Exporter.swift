@@ -43,11 +43,11 @@ enum Exporter {
                 let account = e.accountId.flatMap { accounts[$0] } ?? ""
                 let person = e.personId.flatMap { people[$0] }
                 let forWhom = switch e.kind {
-                case .expense: e.forOthers ? (person.map { "Others · \($0)" } ?? "Others") : "Me"
+                case .expense: e.isLent ? person ?? "" : e.forOthers ? (person.map { "Others · \($0)" } ?? "Others") : "Me"
                 case .credit: e.settlement ? person ?? "" : ""
                 case .transfer: ""
                 }
-                return ExportRow(date: e.date, time: Fmt.time(e.date), type: e.isSettlement ? "Repayment" : e.kind.rawValue.capitalized,
+                return ExportRow(date: e.date, time: Fmt.time(e.date), type: e.isSettlement ? "Repayment" : e.isLent ? "Lent" : e.kind.rawValue.capitalized,
                                  category: e.isTransfer ? "Transfer" : cats[e.categoryId] ?? "Other",
                                  account: e.isTransfer ? "\(account) → \(e.toAccountId.flatMap { accounts[$0] } ?? "")" : account,
                                  note: e.note, amount: e.amount, forWhom: forWhom)

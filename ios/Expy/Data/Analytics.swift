@@ -43,9 +43,11 @@ enum Analytics {
         var spent = 0, credit = 0, others = 0
         var byCat: [String: Int] = [:], othersByCat: [String: Int] = [:]
         for e in list {
-            if e.isCredit {
-                // Repayments aren't income.
-                if !e.settlement { credit += e.amountPaise }
+            if e.settlement {
+                // Repayments aren't income and loans aren't spending.
+                continue
+            } else if e.isCredit {
+                credit += e.amountPaise
             } else if e.forOthers {
                 others += e.amountPaise
                 othersByCat[e.categoryId, default: 0] += e.amountPaise

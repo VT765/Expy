@@ -26,23 +26,16 @@ struct TapView: View {
 
     /// The pad gives way to the system keyboard while a text field is typed in.
     private var showsPad: Bool { !noteFocused && !othersFocused }
-    /// Free space under the form while the share row is hidden, and that
-    /// row's height: what the pad has to give up to make room for it.
-    @State private var slack: CGFloat = 0
-    @State private var othersRowHeight: CGFloat = 68
-
     /// Keys as tall as the screen allows: 46 pt on most iPhones, smaller on
-    /// short ones. While the amount-for-others row is open, the keys shrink
-    /// by just enough to fit it, so nothing slides under the Dynamic Island
-    /// or the tab bar.
-    private var keyHeight: Double {
-        let full: Double = pageHeight >= 700 ? 46 : pageHeight >= 620 ? 42 : 38
-        guard model.showsOthersAmount else { return full }
-        let missing = max(0, othersRowHeight - max(0, slack - 8))
-        return max(32, full - (Double(missing) / 4).rounded(.up))
-    }
+    /// short ones. When an extra row (amount for others, or Lent to) needs
+    /// the room, the pad's keys shrink to fit instead of pushing the screen
+    /// under the Dynamic Island and the tab bar.
+    private var keyHeight: Double { pageHeight >= 700 ? 46 : pageHeight >= 620 ? 42 : 38 }
 
 
+
+    /// "Lent money" is picked: ask who instead of Me | Others.
+    private var lending: Bool { model.kind == .expense && selected?.id == Defaults.lentCategoryId }
 
     /// Credit shows the credit categories; debit (and transfer) the expense ones.
     /// Most-used first (last 60 days).
@@ -70,7 +63,7 @@ struct TapView: View {
                 .overlay { InsightsDrawerHost(freeSpace: freeSpace, openRequest: insightsRequest) }
             // Rises above the system keyboard (keyboard avoidance), so Save is always one tap away.
             PrimaryButton(title: model.justSaved ? "Saved" : "Save", icon: model.justSaved ? "checkmark" : nil, action: save)
-                .disabled(!model.canSave(from: selectedAccount, to: toAccount) && !model.justSaved)
+                .disabled(!model.canSave(from: selectedAccount, to: toAccount, lending: lending) && !model.justSaved)
                 .allowsHitTesting(!model.justSaved)
                 .padding(.horizontal, Theme.gutter)
                 .padding(.vertical, 10)
@@ -112,16 +105,21 @@ struct TapView: View {
                     AccountMenu(accounts: accounts, accountId: $accountId, selected: selectedAccount, isTransfer: model.isTransfer)
                 }
                 Spacer(minLength: 0)
-                if model.kind == .expense {
+                if model.kind == .expense && !lending {
                     MeOthersToggle(forOthers: model.forOthers, set: model.setForOthers)
+                        .transition(.opacity)
                 }
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 6)
-            if model.showsOthersAmount {
+            if lending {
+                LentToField(personId: $model.lentTo)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            } else if model.showsOthersAmount {
                 OthersAmountField(model: model, focused: $othersFocused)
                     .padding(.top, 8)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { othersRowHeight = $0 })
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             NoteRow(model: model, recentNotes: model.recentNotes(categoryId: model.isTransfer ? Defaults.transferCategoryId : selected?.id),
@@ -134,13 +132,10 @@ struct TapView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             Spacer(minLength: 8)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { h in
-                    freeSpace = h
-                    // Only the layout without the share row says how much room there is to spare.
-                    if !model.showsOthersAmount && showsPad { slack = h }
-                })
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { freeSpace = $0 })
         }
         .animation(.snappy(duration: 0.25), value: model.showsOthersAmount)
+        .animation(.snappy(duration: 0.25), value: lending)
         .animation(.snappy(duration: 0.25), value: showsPad)
         .onChange(of: model.showsOthersAmount) { _, shown in if !shown { othersFocused = false } }
     }
@@ -171,7 +166,13 @@ struct TapView: View {
 
     private func save() {
         guard let selected else { return }
+        let lent = lending
         model.save(category: selected, account: selectedAccount, toAccount: toAccount)
+        // A loan is a one-off: go back to everyday spending so the next entry
+        // isn't logged as a loan by mistake.
+        if lent, let everyday = shownCategories.first(where: { $0.id != Defaults.lentCategoryId }) {
+            withAnimation(.snappy) { categoryId = everyday.id }
+        }
     }
 
     private func applyPrefill(_ p: Prefill) {
@@ -196,6 +197,7 @@ struct TapView: View {
         }
         #if DEBUG
         model.applyDemoState()
+        if let c = Demo.value("-demoCategory") { setCategory(c) }
         #endif
     }
 }

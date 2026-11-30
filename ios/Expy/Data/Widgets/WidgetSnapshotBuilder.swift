@@ -56,7 +56,7 @@ enum WidgetSnapshotBuilder {
         }
 
         // Most-used debit categories first (ties keep the user's order), like Tap's chips.
-        s.quickLog = categories.filter { !$0.isCredit && $0.deletedAt == nil }
+        s.quickLog = categories.filter { !$0.isCredit && $0.deletedAt == nil && $0.id != Defaults.lentCategoryId }
             .sorted { (usage[$0.id] ?? 0, -$0.order) > (usage[$1.id] ?? 0, -$1.order) }
             .prefix(4)
             .map { WidgetCategory(id: $0.id, emoji: $0.emoji, name: $0.name, colorHex: $0.colorHex) }

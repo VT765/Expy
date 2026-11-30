@@ -75,12 +75,15 @@ final class DataStore {
                   accountId: String? = nil, toAccountId: String? = nil, recurringRuleId: String? = nil,
                   forOthers: Bool = false, personId: String? = nil, splitId: String? = nil, settlement: Bool = false) -> Entry {
         let now = Date.now
+        // A debit in "Lent money" is a loan, whatever path logged it.
+        let lent = kind == .expense && categoryId == Defaults.lentCategoryId
+        let settles = lent || (kind == .credit && settlement)
         let e = Entry(kind: kind, amountPaise: Money.paise(amount), categoryId: categoryId,
                       note: note.trimmingCharacters(in: .whitespacesAndNewlines), date: date, accountId: accountId,
                       toAccountId: kind == .transfer ? toAccountId : nil, recurringRuleId: recurringRuleId,
-                      forOthers: kind == .expense && forOthers,
-                      personId: (kind == .expense && forOthers) || (kind == .credit && settlement) ? personId : nil,
-                      splitId: splitId, settlement: kind == .credit && settlement, createdAt: now, updatedAt: now)
+                      forOthers: kind == .expense && forOthers && !lent,
+                      personId: (kind == .expense && forOthers) || settles ? personId : nil,
+                      splitId: lent ? nil : splitId, settlement: settles, createdAt: now, updatedAt: now)
         context.insert(e)
         commit()
         return e
@@ -88,13 +91,20 @@ final class DataStore {
 
     func updateEntry(_ e: Entry, kind: TransactionKind, amount: Double, categoryId: String, note: String, date: Date,
                      accountId: String?, toAccountId: String? = nil, forOthers: Bool? = nil, personId: String?? = nil) {
+        // A repayment stays one only while it stays a credit.
+        if kind != e.kind || kind != .credit { e.settlement = false }
         e.kind = kind
         if let forOthers { e.forOthers = forOthers }
         if let personId { e.personId = personId }
         if kind != .expense { e.forOthers = false }
-        if kind != .credit { e.settlement = false }
-        // Only a share for others or a repayment belongs to a person.
-        if !e.isForOthers && !e.isSettlement { e.personId = nil }
+        // A debit in "Lent money" is a loan.
+        if kind == .expense && categoryId == Defaults.lentCategoryId {
+            e.settlement = true
+            e.forOthers = false
+            e.splitId = nil
+        }
+        // Only a share for others, a loan or a repayment belongs to a person.
+        if !e.isForOthers && !e.settlement { e.personId = nil }
         e.amount = amount
         e.categoryId = categoryId
         e.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -111,6 +121,89 @@ final class DataStore {
         addEntry(kind: e.kind, amount: e.amount, categoryId: e.categoryId, note: e.note, date: Date.now,
                  accountId: e.accountId, toAccountId: e.toAccountId, forOthers: e.forOthers, personId: e.personId,
                  settlement: e.settlement)
+    }
+
+    // MARK: - Splits (my part + someone's share, saved as two linked entries)
+
+    /// Both live halves of a split, mine first; just `e` when it isn't split.
+    func splitParts(of e: Entry) -> [Entry] {
+        guard let sid = e.splitId else { return [e] }
+        let parts = fetch(Entry.self, #Predicate { $0.splitId == sid && $0.deletedAt == nil })
+        return parts.count > 1 ? parts.sorted { !$0.forOthers && $1.forOthers } : [e]
+    }
+
+    /// Saves an edited entry that may be (or become) split: one expense, one
+    /// share for others, or my part plus their share linked by a split id.
+    /// `others` nil means all of it is theirs. Reuses `existing` entries where
+    /// it can and deletes the half that's no longer needed. Returns what's live.
+    @discardableResult
+    func saveSplittable(_ existing: [Entry], kind: TransactionKind, total: Double, forOthers: Bool, others: Double?,
+                        personId: String?, categoryId: String, note: String, date: Date,
+                        accountId: String?, toAccountId: String?) -> [Entry] {
+        let splitting = kind == .expense && forOthers && categoryId != Defaults.lentCategoryId
+        let parts = splitting ? OthersSplit.split(total: total, others: others) : (mine: total, others: 0)
+        var mine = existing.first { !$0.forOthers } ?? (parts.others == 0 ? existing.first : nil)
+        var theirs = existing.first { $0.forOthers && $0.id != mine?.id } ?? (parts.mine == 0 ? existing.first : nil)
+        if parts.mine == 0 { mine = nil } else if parts.others == 0 { theirs = nil }
+        let both = parts.mine > 0 && parts.others > 0
+        let splitId = both ? (existing.compactMap(\.splitId).first ?? "split_\(UUID().uuidString.lowercased())") : nil
+        let now = Date.now
+        func write(_ e: Entry?, amount: Double, share: Bool) -> Entry {
+            let e = e ?? {
+                let n = Entry(kind: kind, amountPaise: 0, categoryId: categoryId, note: "", date: date, createdAt: now, updatedAt: now)
+                context.insert(n)
+                return n
+            }()
+            if kind != e.kind || kind != .credit { e.settlement = false }
+            e.kind = kind
+            e.amount = amount
+            e.categoryId = categoryId
+            e.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            e.date = date
+            e.accountId = accountId
+            e.toAccountId = kind == .transfer ? toAccountId : nil
+            e.forOthers = share
+            e.splitId = splitId
+            if kind == .expense && categoryId == Defaults.lentCategoryId { e.settlement = true }
+            // Only a share, a loan or a repayment belongs to a person.
+            e.personId = share || e.settlement ? personId : nil
+            e.deletedAt = nil
+            e.updatedAt = now
+            return e
+        }
+        var live: [Entry] = []
+        if parts.mine > 0 { live.append(write(mine, amount: parts.mine, share: false)) }
+        if parts.others > 0 { live.append(write(theirs, amount: parts.others, share: true)) }
+        for e in existing where !live.contains(where: { $0.id == e.id }) {
+            e.deletedAt = now
+            e.updatedAt = now
+        }
+        commit()
+        return live
+    }
+
+    /// Deletes several entries at once (both halves of a split), for one Undo.
+    func deleteEntries(_ entries: [Entry]) {
+        let now = Date.now
+        for e in entries { e.deletedAt = now; e.updatedAt = now }
+        commit()
+    }
+
+    func restoreEntries(_ entries: [Entry]) {
+        let now = Date.now
+        for e in entries { e.deletedAt = nil; e.updatedAt = now }
+        commit()
+    }
+
+    /// Logs a split again now, as a new linked pair.
+    @discardableResult
+    func duplicateSplit(_ parts: [Entry]) -> [Entry] {
+        guard parts.count > 1 else { return parts.map(duplicateEntry) }
+        let sid = "split_\(UUID().uuidString.lowercased())"
+        return parts.map { e in
+            addEntry(kind: e.kind, amount: e.amount, categoryId: e.categoryId, note: e.note, date: .now, accountId: e.accountId,
+                     forOthers: e.forOthers, personId: e.personId, splitId: sid)
+        }
     }
 
     /// Me ⇄ Others for an expense (History's long-press menu).
@@ -343,7 +436,8 @@ final class DataStore {
         let now = Date.now
         for r in rows {
             context.insert(Entry(kind: r.kind, amountPaise: Money.paise(r.amount), categoryId: r.categoryId, note: r.note, date: r.date,
-                                 accountId: accountId, createdAt: now, updatedAt: now))
+                                 accountId: accountId, settlement: r.kind == .expense && r.categoryId == Defaults.lentCategoryId,
+                                 createdAt: now, updatedAt: now))
         }
         commit()
     }

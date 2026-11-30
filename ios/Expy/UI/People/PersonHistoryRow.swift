@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One line in a person's history: a share you paid for them (what they
-/// owe goes up) or money they paid back (it goes down).
+/// One line in a person's history: a share you paid for them or money you
+/// lent them (what they owe goes up), or money they paid back (it goes down).
 struct PersonHistoryRow: View {
     let entry: Entry
     let categoryName: String?
@@ -30,12 +30,14 @@ struct PersonHistoryRow: View {
 
     private var title: String {
         if entry.isSettlement { return entry.note.isEmpty ? "Paid you back" : "Paid you back · \(entry.note)" }
+        if entry.isLent { return entry.note.isEmpty ? "Lent" : "Lent · \(entry.note)" }
         return entry.note.isEmpty ? (categoryName ?? "Other") : entry.note
     }
 
     private var spoken: String {
         entry.isSettlement
             ? "Paid you back \(Fmt.money(entry.amount)), \(Fmt.shortDate(entry.date))"
+            : entry.isLent ? "Lent \(Fmt.money(entry.amount)), \(Fmt.shortDate(entry.date))"
             : "Their share \(Fmt.money(entry.amount)), \(title), \(Fmt.shortDate(entry.date))"
     }
 }

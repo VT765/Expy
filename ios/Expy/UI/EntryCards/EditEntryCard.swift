@@ -2,8 +2,10 @@ import SwiftData
 import SwiftUI
 
 /// The large edit card (opened by swiping a transaction right): rupee
-/// amount, debit/credit/transfer, Me | Others, category (or From and To
-/// accounts for a transfer), account, date, note.
+/// amount, debit/credit/transfer, Me | Others with the share for others,
+/// category (or From and To accounts for a transfer), account, date, note.
+/// A split is edited as one: the amount is the total, and the share field
+/// holds their part. "Lent money" asks who instead of Me | Others.
 struct EditEntryCard: View {
     let entry: Entry
     let close: () -> Void
@@ -15,6 +17,11 @@ struct EditEntryCard: View {
     @State private var kind = TransactionKind.expense
     @State private var forOthers = false
     @State private var personId: String?
+    /// Their share as typed; empty = all of it is for others.
+    @State private var othersText = ""
+    /// The entries being edited: both halves of a split, or just `entry`.
+    @State private var parts: [Entry] = []
+    @FocusState private var othersFocused: Bool
     @State private var categoryId = ""
     @State private var date = Date.now
     @State private var note = ""
@@ -45,14 +52,17 @@ struct EditEntryCard: View {
                         ForEach(kindOptions, id: \.0) { option in Text(option.1).tag(option.0) }
                     }
                     .pickerStyle(.segmented)
-                    if kind == .expense {
+                    if isLent {
+                        LentToField(personId: $personId)
+                            .transition(.opacity)
+                    } else if kind == .expense {
                         Picker("Spent for", selection: $forOthers) {
                             Text("Me").tag(false)
                             Text("Others").tag(true)
                         }
                         .pickerStyle(.segmented)
                         if forOthers {
-                            PersonMenuField(personId: $personId)
+                            OthersShareField(total: amount ?? 0, text: $othersText, focused: $othersFocused, personId: $personId)
                                 .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
@@ -64,14 +74,18 @@ struct EditEntryCard: View {
                         AccountMenuField(title: "From", selection: $accountId, accounts: accounts)
                         AccountMenuField(title: "To", selection: $toAccountId, accounts: accounts)
                     } else {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 10) {
-                                ForEach(shownCategories) { c in
-                                    CategoryChip(category: c, selected: c.id == categoryId) { categoryId = c.id }
+                        ScrollViewReader { proxy in
+                            ScrollView(.horizontal) {
+                                HStack(spacing: 10) {
+                                    ForEach(shownCategories) { c in
+                                        CategoryChip(category: c, selected: c.id == categoryId) { categoryId = c.id }
+                                    }
                                 }
                             }
+                            .scrollIndicators(.hidden)
+                            // Bring the entry's category into view, wherever it sits in the row.
+                            .onAppear { DispatchQueue.main.async { proxy.scrollTo(categoryId, anchor: .center) } }
                         }
-                        .scrollIndicators(.hidden)
                         AccountMenuField(title: "Account", selection: $accountId, accounts: accounts, allowsNone: true)
                     }
                     DatePicker("Date & time", selection: $date).tint(Theme.highlight).font(.tBody)
@@ -82,6 +96,7 @@ struct EditEntryCard: View {
                 }
                 .padding(Theme.gutter)
                 .animation(.snappy(duration: 0.25), value: forOthers)
+                .animation(.snappy(duration: 0.25), value: isLent)
             }
             .scrollDismissesKeyboard(.interactively)
             HStack(spacing: 12) {
@@ -101,11 +116,22 @@ struct EditEntryCard: View {
         .onChange(of: kind) { _, _ in matchCategoryToKind() }
     }
 
+    private var isLent: Bool { kind == .expense && categoryId == Defaults.lentCategoryId }
+
+    private var othersError: String? {
+        guard kind == .expense, forOthers, !isLent, !othersText.isEmpty else { return nil }
+        return OthersSplit.error(total: amount ?? 0, others: AmountInput.value(othersText))
+    }
+
     private func load() {
-        amount = entry.amount
+        parts = DataStore.shared.splitParts(of: entry)
+        let theirs = parts.first { $0.forOthers }
+        amount = parts.map(\.amount).reduce(0, +)
         kind = entry.kind
-        forOthers = entry.forOthers
-        personId = entry.personId
+        forOthers = theirs != nil
+        // A split shows their part; a share that's all theirs leaves the field empty.
+        othersText = parts.count > 1 ? AmountInput.trimmed(theirs?.amount ?? 0) : ""
+        personId = (theirs ?? entry).personId
         categoryId = entry.categoryId
         date = entry.date
         note = entry.note
@@ -131,15 +157,24 @@ struct EditEntryCard: View {
     }
 
     private func delete() {
-        let e = entry
-        DataStore.shared.deleteEntry(e)
-        ToastCenter.shared.show("Entry deleted", action: ("Undo", { DataStore.shared.restoreEntry(e) }))
+        let removed = parts.isEmpty ? [entry] : parts
+        DataStore.shared.deleteEntries(removed)
+        ToastCenter.shared.show(removed.count > 1 ? "Split deleted" : "Entry deleted",
+                                action: ("Undo", { DataStore.shared.restoreEntries(removed) }))
         close()
     }
 
     private func save() {
         guard let amount, amount > 0 else {
             ToastCenter.shared.error("Enter an amount greater than 0")
+            return
+        }
+        if let othersError {
+            ToastCenter.shared.error(othersError)
+            return
+        }
+        if isLent && personId == nil {
+            ToastCenter.shared.error("Pick who you lent it to")
             return
         }
         if kind == .transfer && (accountId == nil || toAccountId == nil || accountId == toAccountId) {
@@ -153,10 +188,12 @@ struct EditEntryCard: View {
         if kind != .transfer, category != entry.categoryId, !note.trimmingCharacters(in: .whitespaces).isEmpty {
             CategoryLearning.shared.recordCorrection(note: note, categoryId: category)
         }
-        DataStore.shared.updateEntry(entry, kind: kind, amount: amount, categoryId: category,
-                                     note: note, date: date, accountId: accountId, toAccountId: toAccountId,
-                                     forOthers: kind == .expense && forOthers,
-                                     personId: .some(kind == .expense && forOthers ? personId : entry.isSettlement ? entry.personId : nil))
+        let share = kind == .expense && forOthers && !isLent
+        DataStore.shared.saveSplittable(parts.isEmpty ? [entry] : parts, kind: kind, total: amount, forOthers: share,
+                                        others: share && !othersText.isEmpty ? AmountInput.value(othersText) : nil,
+                                        personId: share || isLent || entry.isSettlement ? personId : nil,
+                                        categoryId: category, note: note, date: date,
+                                        accountId: accountId, toAccountId: toAccountId)
         ToastCenter.shared.show("Changes saved")
         close()
     }

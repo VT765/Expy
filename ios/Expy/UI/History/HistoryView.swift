@@ -40,8 +40,9 @@ struct HistoryView: View {
         let res = model.result(entries: entries, categories: categories, key: key)
         let names = accountNames
         let personNames = personNames
+        let splits = HistoryItem.splits(in: entries)
         VStack(spacing: 0) {
-            HistoryHeader(searching: $searching, filters: $filters, accounts: accounts,
+            HistoryHeader(searching: $searching, filters: $filters, grouping: $grouping, accounts: accounts,
                           categories: allCategories.filter { $0.deletedAt == nil }.sorted { $0.order < $1.order },
                           showFilters: openFilters, endSearch: endSearch)
             if searching {
@@ -64,7 +65,7 @@ struct HistoryView: View {
                 ReviewBanner(count: inbox.count, action: openReview)
                     .padding(.horizontal, Theme.gutter).padding(.top, 12)
             }
-            HistorySummaryCard(spent: res.spent, received: res.received, othersSpent: res.othersSpent, grouping: $grouping)
+            HistorySummaryCard(spent: res.spent, received: res.received, othersSpent: res.othersSpent)
                 .padding(.horizontal, Theme.gutter).padding(.top, 12)
 
             if res.count == 0 {
@@ -73,15 +74,18 @@ struct HistoryView: View {
                 List {
                     ForEach(res.sections) { section in
                         Section {
-                            ForEach(section.items) { e in
+                            ForEach(HistoryItem.rows(section.items, splits: splits)) { item in
+                                let e = item.entry
                                 HistoryListRow(entry: e, category: categories[e.categoryId] ?? categories[Defaults.otherCategoryId],
                                                accountName: e.accountId.flatMap { names[$0] },
                                                toAccountName: e.toAccountId.flatMap { names[$0] },
-                                               personName: e.personId.flatMap { personNames[$0] }, accounts: accounts,
+                                               personName: (item.partner ?? e).personId.flatMap { personNames[$0] },
+                                               partner: item.partner, accounts: accounts,
                                                byCategory: grouping == "category")
                             }
                         } header: {
-                            HistorySectionHeader(title: section.title, count: section.items.count, total: section.total,
+                            HistorySectionHeader(title: section.title, count: HistoryItem.rows(section.items, splits: splits).count,
+                                                 total: section.total,
                                                  share: res.spent > 0 ? section.total / res.spent : 0,
                                                  colorHex: categories[section.id]?.colorHex, byCategory: grouping == "category")
                         }

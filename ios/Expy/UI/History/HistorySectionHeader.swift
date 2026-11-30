@@ -24,8 +24,8 @@ struct HistorySectionHeader: View {
                     (Text(title.uppercased()).foregroundStyle(Theme.faint)
                      + Text("  ·  ").foregroundStyle(Theme.faint)
                      + Text(Fmt.flow(spending: total)).foregroundStyle(total < -0.004 ? Theme.positive : Theme.sub))
-                        .tracking(1)
-                        .font(.app(13))
+                        .tracking(0.8)
+                        .font(.app(12, .medium))
                         .monospacedDigit()
                     Spacer()
                 }
@@ -34,7 +34,9 @@ struct HistorySectionHeader: View {
                 FractionBar(fraction: share, color: Theme.category(colorHex ?? "#9DB0C4"), height: 4)
             }
         }
-        .padding(.top, 10)
+        // Day headers stay pinned, so they're kept to a slim bar.
+        .padding(.top, byCategory ? 10 : 0)
+        .listRowInsets(EdgeInsets(top: byCategory ? 8 : 6, leading: Theme.gutter, bottom: byCategory ? 8 : 6, trailing: Theme.gutter))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

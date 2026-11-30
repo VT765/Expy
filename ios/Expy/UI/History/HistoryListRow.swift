@@ -9,6 +9,8 @@ struct HistoryListRow: View {
     let accountName: String?
     let toAccountName: String?
     var personName: String?
+    /// Their share, when this row is a split (`entry` is my part).
+    var partner: Entry?
     let accounts: [Account]
     let byCategory: Bool
     @Environment(\.entryCards) private var entryCards
@@ -17,7 +19,7 @@ struct HistoryListRow: View {
     var body: some View {
         SwipeRow(edit: edit, delete: delete) {
             HistoryRow(entry: entry, category: category, accountName: accountName, toAccountName: toAccountName, byCategory: byCategory,
-                       personName: personName, open: showDetails)
+                       personName: personName, partner: partner, open: showDetails)
                 .padding(.horizontal, Theme.gutter)
                 .background(Theme.canvas)
         }
@@ -28,7 +30,7 @@ struct HistoryListRow: View {
                 Button("Edit", systemImage: "pencil", action: edit)
                 Button("Log again now", systemImage: "plus.square.on.square", action: duplicate)
                 Button("Make recurring…", systemImage: "arrow.triangle.2.circlepath", action: makeRecurring)
-                if entry.kind == .expense {
+                if entry.kind == .expense && partner == nil && !entry.isLent {
                     Button(entry.forOthers ? "Switch to Me" : "Switch to Others",
                            systemImage: entry.forOthers ? "person" : "person.2", action: switchForWhom)
                 }
@@ -58,19 +60,23 @@ struct HistoryListRow: View {
         ToastCenter.shared.show(toOthers ? "Moved to Others" : "Moved to Me")
     }
 
-    private func move(to accountId: String) { DataStore.shared.moveEntry(entry, toAccount: accountId) }
+    /// Both halves of a split, or just this entry.
+    private var parts: [Entry] { [entry] + (partner.map { [$0] } ?? []) }
+
+    private func move(to accountId: String) { parts.forEach { DataStore.shared.moveEntry($0, toAccount: accountId) } }
 
     private func duplicate() {
-        let copy = DataStore.shared.duplicateEntry(entry)
+        let copies = DataStore.shared.duplicateSplit(parts)
         Haptics.success()
-        ToastCenter.shared.show("Logged again · \(Fmt.money(copy.amount))",
-                                action: ("Undo", { DataStore.shared.deleteEntry(copy) }))
+        ToastCenter.shared.show("Logged again · \(Fmt.money(copies.map(\.amount).reduce(0, +)))",
+                                action: ("Undo", { DataStore.shared.deleteEntries(copies) }))
     }
 
     private func delete() {
-        let e = entry
-        DataStore.shared.deleteEntry(e)
+        let removed = parts
+        DataStore.shared.deleteEntries(removed)
         Haptics.soft()
-        ToastCenter.shared.show("Entry deleted", action: ("Undo", { DataStore.shared.restoreEntry(e) }))
+        ToastCenter.shared.show(removed.count > 1 ? "Split deleted" : "Entry deleted",
+                                action: ("Undo", { DataStore.shared.restoreEntries(removed) }))
     }
 }

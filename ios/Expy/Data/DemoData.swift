@@ -72,7 +72,7 @@ extension DataStore {
     private func seedDemoPeople() {
         guard fetch(Person.self).isEmpty else { return }
         let rahul = addPerson(name: "Rahul")
-        addPerson(name: "Priya")
+        let priya = addPerson(name: "Priya")
         let cal = Calendar.current
         let day = cal.date(byAdding: .day, value: -2, to: .now)!
         let bank = activeAccounts.first { !$0.isCash }?.id
@@ -82,6 +82,8 @@ extension DataStore {
         addEntry(kind: .expense, amount: 650, categoryId: "cat_bills", note: "Electricity", date: cal.date(byAdding: .day, value: -6, to: .now)!,
                  accountId: bank, forOthers: true, personId: rahul.id)
         settleUp(rahul, amount: 300, accountId: bank, date: cal.date(byAdding: .day, value: -1, to: .now)!, note: "UPI")
+        addEntry(kind: .expense, amount: 2_000, categoryId: Defaults.lentCategoryId, note: "Rent help",
+                 date: cal.date(byAdding: .day, value: -3, to: .now)!, accountId: bank, personId: priya.id)
     }
 
     /// The sample HDFC UPI SMS, waiting in the review list (-demoInbox).

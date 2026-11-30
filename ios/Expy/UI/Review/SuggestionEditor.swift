@@ -48,7 +48,10 @@ struct SuggestionEditor: View {
                             .accessibilityLabel("Amount in rupees")
                     }
                     .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
-                    if isExpense {
+                    if lending {
+                        LentToField(personId: $personId)
+                            .transition(.opacity)
+                    } else if isExpense {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text("Spent for").font(.tBody).foregroundStyle(Theme.sub)
@@ -76,13 +79,15 @@ struct SuggestionEditor: View {
                 }
                 .padding(Theme.gutter)
                 .animation(.snappy(duration: 0.25), value: forOthers)
+                .animation(.snappy(duration: 0.25), value: lending)
                 .animation(.snappy(duration: 0.25), value: suggestion.kind)
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 12) {
                     PrimaryButton(title: "Dismiss", role: .destructive, action: remove).frame(width: 130)
-                    PrimaryButton(title: "Add entry", action: add).disabled(amount <= 0 || othersError != nil)
+                    PrimaryButton(title: "Add entry", action: add)
+                        .disabled(amount <= 0 || (lending ? personId == nil : othersError != nil))
                 }
                 .padding(.horizontal, Theme.gutter).padding(.bottom, 8)
             }
@@ -98,6 +103,9 @@ struct SuggestionEditor: View {
             if clean != new { amountText = clean }
         }
     }
+
+    /// "Lent money" is picked: ask who instead of Me | Others.
+    private var lending: Bool { isExpense && suggestion.categoryId == Defaults.lentCategoryId }
 
     private func load() {
         amountText = AmountInput.trimmed(suggestion.amount)
@@ -138,9 +146,9 @@ struct SuggestionEditor: View {
     private func add() {
         var s = suggestion
         s.amount = amount
-        s.forOthers = isExpense && forOthers ? true : nil
+        s.forOthers = isExpense && forOthers && !lending ? true : nil
         s.othersAmount = s.forOthers == true && !othersText.isEmpty ? AmountInput.value(othersText) : nil
-        s.personId = s.forOthers == true ? personId : nil
+        s.personId = s.forOthers == true || lending ? personId : nil
         s.note = s.note.trimmingCharacters(in: .whitespaces)
         let entries = ReviewInbox.shared.accept(s)
         Haptics.success()

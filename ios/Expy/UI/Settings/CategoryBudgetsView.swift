@@ -14,7 +14,7 @@ struct CategoryBudgetsView: View {
             VStack(spacing: 6) {
                 Text("Monthly limits per category. Progress shows on Analytics.")
                     .font(.tFootnote).foregroundStyle(Theme.sub).padding(.bottom, 10)
-                ForEach(categories.filter { !$0.isCredit }) { c in
+                ForEach(categories.filter { !$0.isCredit && $0.id != Defaults.lentCategoryId }) { c in
                     let a = amount(c.id)
                     SettingsRow(title: "\(c.emoji)  \(c.name)", value: a > 0 ? Fmt.money(a) : "Not set") { editing = c }
                 }

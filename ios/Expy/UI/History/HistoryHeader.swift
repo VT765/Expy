@@ -4,6 +4,7 @@ import SwiftUI
 struct HistoryHeader: View {
     @Binding var searching: Bool
     @Binding var filters: HistoryFilters
+    @Binding var grouping: String
     let accounts: [Account]
     let categories: [ExpenseCategory]
     let showFilters: () -> Void
@@ -19,7 +20,7 @@ struct HistoryHeader: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 44, height: 44)
                 Spacer()
-                HistoryFilterMenu(filters: $filters, accounts: accounts, categories: categories, showMore: showFilters)
+                HistoryFilterMenu(filters: $filters, grouping: $grouping, accounts: accounts, categories: categories, showMore: showFilters)
             }
             .foregroundStyle(Theme.ink)
         }

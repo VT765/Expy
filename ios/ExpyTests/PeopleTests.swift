@@ -92,6 +92,43 @@ struct PeopleTests {
         #expect(me.isMine && !me.isForOthers)
     }
 
+    private func loan(_ amount: Double, to person: String) -> Entry {
+        let e = TestData.entry(amount, category: Defaults.lentCategoryId, date: TestData.date(2026, 11, 12), account: "acc_hdfc")
+        e.settlement = true
+        e.personId = person
+        return e
+    }
+
+    @Test func loansAddToWhatTheyOweButAreNotSpending() {
+        let lent = loan(2_000, to: "per_priya")
+        let entries = [lent, share(118, for: "per_priya"), repayment(500, from: "per_priya")]
+        #expect(PeopleLedger.owedPaise(entries)["per_priya"] == 161_800)
+        #expect(lent.isLent && !lent.isMySpending && !lent.isForOthers)
+        #expect(lent.spendPaise == 0)
+        #expect(lent.balanceEffect(on: "acc_hdfc") == -200_000)
+        let s = Analytics.stats(entries, range: range, kind: .month, now: now)
+        #expect(s.spent == 0 && s.othersSpent == 118 && s.credit == 0)
+        #expect(PeopleLedger.history(of: "per_priya", in: entries).count == 3)
+    }
+
+    @Test func aSplitShowsAsOneRowEvenWhenFiltered() {
+        let mine = TestData.entry(238.36, note: "Zomato", date: TestData.date(2026, 11, 30))
+        mine.splitId = "split_1"
+        let theirs = share(118, for: "per_dhaval", day: 30)
+        theirs.splitId = "split_1"
+        let solo = TestData.entry(50, category: "cat_transport", date: TestData.date(2026, 11, 30))
+        let splits = HistoryItem.splits(in: [theirs, mine, solo])
+        let rows = HistoryItem.rows([theirs, solo, mine], splits: splits)
+        #expect(rows.count == 2)
+        #expect(rows[0].entry.id == mine.id && rows[0].partner?.id == theirs.id)
+        // Filtered to Others, only their half matches, but the row is still the whole split.
+        let filtered = HistoryItem.rows([theirs], splits: splits)
+        #expect(filtered.count == 1 && filtered[0].partner?.amount == 118)
+        // A deleted half leaves a plain row.
+        theirs.deletedAt = now
+        #expect(HistoryItem.rows([mine], splits: HistoryItem.splits(in: [mine, theirs]))[0].partner == nil)
+    }
+
     @Test func v5StoreOpensWithNoPeople() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("v5-\(UUID().uuidString).store")
         do {

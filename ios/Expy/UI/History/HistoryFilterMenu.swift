@@ -1,16 +1,25 @@
 import SwiftUI
 
-/// The History filters, tucked into one dropdown: type, for whom, accounts,
-/// categories, then "More filters…" (amount and dates) and "Clear filters".
+/// The History view options and filters, tucked into one dropdown: group by
+/// day or category, then type, for whom, accounts, categories, "More filters…"
+/// (amount and dates) and "Clear filters".
 /// A dot on the button shows when any filter is on.
 struct HistoryFilterMenu: View {
     @Binding var filters: HistoryFilters
+    /// "day" or "category".
+    @Binding var grouping: String
     let accounts: [Account]
     let categories: [ExpenseCategory]
     let showMore: () -> Void
 
     var body: some View {
         Menu {
+            Picker("Group by", selection: $grouping) {
+                Label("By day", systemImage: "calendar").tag("day")
+                Label("By category", systemImage: "square.grid.2x2").tag("category")
+            }
+            .pickerStyle(.inline)
+            Divider()
             Picker("Type", selection: $filters.kind) {
                 Text("All types").tag(TransactionKind?.none)
                 Label("Debit", systemImage: "arrow.up.right").tag(TransactionKind?.some(.expense))
@@ -53,7 +62,7 @@ struct HistoryFilterMenu: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .menuActionDismissBehavior(.disabled)
-        .accessibilityValue(filters.isActive ? "Active" : "")
+        .accessibilityValue([grouping == "day" ? "By day" : "By category", filters.isActive ? "filters on" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     private var accountLabel: String {

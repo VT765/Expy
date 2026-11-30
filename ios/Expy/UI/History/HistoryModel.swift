@@ -85,8 +85,8 @@ final class HistoryModel {
             out.sections[i].items.append(e)
             out.sections[i].total += e.signedAmount
             switch e.kind {
-            case .expense: if e.forOthers { out.othersSpent += e.amount } else { out.spent += e.amount }
-            case .credit: if !e.settlement { out.received += e.amount }
+            case .expense: if e.isForOthers { out.othersSpent += e.amount } else if e.isMySpending { out.spent += e.amount }
+            case .credit: if e.isIncome { out.received += e.amount }
             case .transfer: break
             }
             out.count += 1

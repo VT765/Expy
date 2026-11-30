@@ -30,8 +30,10 @@ extension SchemaV6 {
         var personId: String?
         /// Shared by the two halves of a split (my part and theirs).
         var splitId: String?
-        /// A credit that is someone paying you back: it lowers what they owe
-        /// and lands in the account, but isn't income.
+        /// Money between you and a person rather than spending or income. On
+        /// a credit: they paid you back (lowers what they owe). On an expense:
+        /// you lent them money (raises what they owe). Either way it moves the
+        /// account balance but never counts as spending or income.
         var settlement: Bool = false
 
         init(id: String = "tx_\(UUID().uuidString.lowercased())", kind: TransactionKind, amountPaise: Int, categoryId: String,
@@ -63,13 +65,15 @@ extension SchemaV6 {
         var isCredit: Bool { kind == .credit }
         /// Money someone paid you back (see `settlement`).
         var isSettlement: Bool { kind == .credit && settlement }
+        /// Money you lent someone (see `settlement`).
+        var isLent: Bool { kind == .expense && settlement }
         /// A credit that counts as money received (not a repayment).
         var isIncome: Bool { kind == .credit && !settlement }
         var isTransfer: Bool { kind == .transfer }
         /// An expense that counts as my spending.
-        var isMySpending: Bool { kind == .expense && !forOthers }
+        var isMySpending: Bool { kind == .expense && !forOthers && !settlement }
         /// An expense spent on someone else.
-        var isForOthers: Bool { kind == .expense && forOthers }
+        var isForOthers: Bool { kind == .expense && forOthers && !settlement }
 
         /// Rupees.
         var amount: Double {
@@ -78,10 +82,10 @@ extension SchemaV6 {
         }
 
         /// Effect on my spending in paise: my expenses add, credits subtract;
-        /// transfers, money spent on others and repayments don't count.
+        /// transfers, money spent on others, loans and repayments don't count.
         var spendPaise: Int {
             switch kind {
-            case .expense: forOthers ? 0 : amountPaise
+            case .expense: forOthers || settlement ? 0 : amountPaise
             case .credit: settlement ? 0 : -amountPaise
             case .transfer: 0
             }

@@ -20,6 +20,8 @@ final class TapModel {
     }
     /// With Others: who the share is for (nil = others in general).
     var personId: String?
+    /// With the "Lent money" category: who you lent to (required).
+    var lentTo: String?
     /// With Others: how much of `amount` was spent on others, as typed.
     /// Empty means all of it.
     var othersAmount = ""
@@ -137,15 +139,19 @@ final class TapModel {
     var isTransfer: Bool { kind == .transfer }
 
     /// Whether Save can run: an amount, a valid amount for others (if any),
-    /// and for transfers two different accounts.
-    func canSave(from: Account?, to: Account?) -> Bool {
-        guard value > 0, othersAmountError == nil else { return false }
+    /// someone to have lent it to (when lending), and for transfers two
+    /// different accounts.
+    func canSave(from: Account?, to: Account?, lending: Bool = false) -> Bool {
+        guard value > 0 else { return false }
+        if lending { return kind == .expense && lentTo != nil }
+        guard othersAmountError == nil else { return false }
         return !isTransfer || (from != nil && to != nil && from?.id != to?.id)
     }
 
     /// Saves the entry, shows feedback, then resets the form.
     func save(category: ExpenseCategory, account: Account?, toAccount: Account?) {
-        guard canSave(from: account, to: toAccount) else { return }
+        let lending = kind == .expense && category.id == Defaults.lentCategoryId
+        guard canSave(from: account, to: toAccount, lending: lending) else { return }
         // Picked something other than the guess: learn it with extra weight.
         if let p = prediction, !isTransfer, p.categoryId != category.id, p.confidence >= CategoryPrediction.suggest {
             CategoryLearning.shared.recordCorrection(note: note, categoryId: category.id)
@@ -154,7 +160,7 @@ final class TapModel {
         let date = entryDate()
         // Part for others: saved as its own Others entry beside my part, same
         // category, note, date and account, so both count where they belong.
-        let parts = showsOthersAmount ? Self.split(total: value, others: othersAmount.isEmpty ? nil : othersValue) : nil
+        let parts = showsOthersAmount && !lending ? Self.split(total: value, others: othersAmount.isEmpty ? nil : othersValue) : nil
         let splitId = parts.flatMap { $0.mine > 0 ? "split_\(UUID().uuidString.lowercased())" : nil }
         let person = parts != nil ? personId.flatMap(DataStore.shared.person) : nil
         var saved: [Entry] = []
@@ -162,16 +168,19 @@ final class TapModel {
             saved.append(DataStore.shared.addEntry(kind: kind, amount: parts.mine, categoryId: categoryId, note: note, date: date,
                                                    accountId: account?.id, forOthers: false, splitId: splitId))
         }
+        let borrower = lending ? lentTo.flatMap(DataStore.shared.person) : nil
         let e = DataStore.shared.addEntry(kind: kind, amount: parts?.others ?? value,
                                           categoryId: categoryId, note: note,
                                           date: date, accountId: account?.id, toAccountId: toAccount?.id,
-                                          forOthers: parts != nil, personId: person?.id, splitId: splitId)
+                                          forOthers: parts != nil, personId: borrower?.id ?? person?.id, splitId: splitId)
         saved.append(e)
         savedCount += 1
         Haptics.success()
         // "₹80 · Food", with Undo (like deleting in History).
         let message: String
-        if isTransfer, let account, let toAccount {
+        if let borrower {
+            message = "Lent \(Fmt.money(value)) to \(borrower.name)"
+        } else if isTransfer, let account, let toAccount {
             message = "\(Fmt.money(value)) · \(account.name) → \(toAccount.name)"
         } else {
             message = "\(credit ? "+" : "")\(Fmt.money(value)) · \(category.name)"
@@ -206,6 +215,7 @@ final class TapModel {
         forOthers = false
         othersAmount = ""
         personId = nil
+        lentTo = nil
         othersAuto = false
         forWhomTouched = false
         prediction = nil

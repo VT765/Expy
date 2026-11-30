@@ -6,6 +6,8 @@ struct NumPadKey: View {
     var systemImage: String?
     var accessibilityName: String?
     let height: Double
+    /// Lets the key shrink down to this height when space is short (nil = fixed).
+    var minHeight: Double?
     let action: () -> Void
 
     var body: some View {
@@ -17,7 +19,7 @@ struct NumPadKey: View {
                     Text(label ?? "").font(.app(25, .medium))
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: height)
+            .frame(maxWidth: .infinity, minHeight: minHeight ?? height, maxHeight: minHeight == nil ? nil : height)
             .foregroundStyle(Theme.ink)
             .background(RoundedRectangle(cornerRadius: 20).fill(Theme.raised))
         }

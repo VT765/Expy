@@ -8,7 +8,8 @@ struct AmountPad: View {
     let keyHeight: Double
 
     var body: some View {
-        NumPad(showsDecimal: true, keyHeight: keyHeight) { key in
+        // Keys give up height (down to 30 pt) when an extra row needs the room.
+        NumPad(showsDecimal: true, keyHeight: keyHeight, minKeyHeight: 30) { key in
             model.amount = AmountInput.press(model.amount, key)
         } onBackspace: {
             if !model.amount.isEmpty { model.amount.removeLast() }

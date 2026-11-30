@@ -2,7 +2,9 @@ import SwiftData
 import SwiftUI
 
 /// Mid-size card with an entry's details: icon, amount, what, where, when,
-/// note. Edit or delete from here, or swipe the row (right edits, left deletes).
+/// note. A split shows its total and both shares; editing or deleting it
+/// covers both. Edit or delete from here, or swipe the row (right edits,
+/// left deletes).
 struct EntryDetailCard: View {
     let entry: Entry
     let edit: () -> Void
@@ -11,23 +13,37 @@ struct EntryDetailCard: View {
     @Query private var accounts: [Account]
     @Query private var people: [Person]
 
-    private var personName: String? { entry.personId.flatMap { id in people.first { $0.id == id }?.name } }
+    /// Both halves of a split (mine first), or just this entry.
+    private var parts: [Entry] { DataStore.shared.splitParts(of: entry) }
+    private var theirs: Entry? { parts.count > 1 ? parts[1] : nil }
+    private var personName: String? { (theirs ?? entry).personId.flatMap { id in people.first { $0.id == id }?.name } }
 
     private var category: ExpenseCategory? { categories.first { $0.id == entry.categoryId } }
     private func accountName(_ id: String?) -> String? { id.flatMap { id in accounts.first { $0.id == id }?.name } }
 
     var body: some View {
+        let parts = parts
+        let total = parts.map(\.amount).reduce(0, +)
         VStack(spacing: 18) {
             VStack(spacing: 10) {
                 if entry.isTransfer { TransferCircle(size: 56) } else { CategoryCircle(category: category, size: 56) }
                 Text(entry.isTransfer ? "Transfer" : entry.isSettlement ? "Repayment" : category?.name ?? "Other").font(.tBodySemibold).foregroundStyle(Theme.sub)
-                Text((entry.isCredit ? "+" : "") + Fmt.money(entry.amount))
+                Text((entry.isCredit ? "+" : "") + Fmt.money(total))
                     .font(.app(38, .bold))
                     .foregroundStyle(entry.isCredit ? Theme.positive : Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 if !entry.note.isEmpty {
                     Text(entry.note).font(.tBody).foregroundStyle(Theme.ink).multilineTextAlignment(.center).lineLimit(3)
                 }
+            }
+            if parts.count > 1 {
+                VStack(spacing: 10) {
+                    SummaryLine(label: "Your share", value: Fmt.money(parts[0].amount))
+                    SummaryLine(label: "\(personName ?? "Others")'s share", value: Fmt.money(parts[1].amount))
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.well, lineWidth: 1))
+                .accessibilityElement(children: .combine)
             }
             VStack(spacing: 10) {
                 SummaryLine(label: "Type", value: typeText)
@@ -39,6 +55,7 @@ struct EntryDetailCard: View {
                 }
                 SummaryLine(label: "Date", value: entry.date.formatted(date: .abbreviated, time: .shortened))
                 if entry.isForOthers { SummaryLine(label: "For", value: personName ?? "Others") }
+                if entry.isLent { SummaryLine(label: "Lent to", value: personName ?? "—") }
                 if entry.isSettlement { SummaryLine(label: "From", value: personName ?? "—") }
                 if entry.recurringRuleId != nil { SummaryLine(label: "Added by", value: "Recurring") }
             }
@@ -59,17 +76,18 @@ struct EntryDetailCard: View {
 
     private var typeText: String {
         switch entry.kind {
-        case .expense: entry.forOthers ? "Debit · for others" : "Debit"
+        case .expense: entry.isLent ? "Lent · not spending" : theirs != nil ? "Debit · split" : entry.forOthers ? "Debit · for others" : "Debit"
         case .credit: entry.settlement ? "Repayment · not income" : "Credit"
         case .transfer: "Transfer"
         }
     }
 
     private func delete() {
-        let e = entry
-        DataStore.shared.deleteEntry(e)
+        let removed = parts
+        DataStore.shared.deleteEntries(removed)
         Haptics.soft()
-        ToastCenter.shared.show("Entry deleted", action: ("Undo", { DataStore.shared.restoreEntry(e) }))
+        ToastCenter.shared.show(removed.count > 1 ? "Split deleted" : "Entry deleted",
+                                action: ("Undo", { DataStore.shared.restoreEntries(removed) }))
         close()
     }
 }

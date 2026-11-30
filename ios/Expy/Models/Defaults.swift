@@ -5,6 +5,9 @@ enum Defaults {
     static let otherCategoryId = "cat_other"
     /// Fallback credit category ("Other income"); like "Other", it can't be deleted.
     static let otherCreditCategoryId = "inc_other"
+    /// Built-in "Lent money" debit category: money you lend someone. Not
+    /// spending; it adds to what they owe you. Can't be deleted.
+    static let lentCategoryId = "cat_lent"
     static let cashAccountId = "acc_cash"
     /// Transfers have no category.
     static let transferCategoryId = ""
@@ -21,6 +24,7 @@ enum Defaults {
         ("cat_personal_care", "Personal Care", "💇", "#FF9F7A"),
         ("cat_travel", "Travel", "✈️", "#5AC8FA"),
         (otherCategoryId, "Other", "✨", "#9DB0C4"),
+        (lentCategoryId, "Lent money", "🤝", "#7FB8A4"),
     ]
 
     /// Default credit (income) categories.
@@ -45,7 +49,9 @@ enum Defaults {
         kind == .credit ? otherCreditCategoryId : otherCategoryId
     }
 
-    static func isFallback(_ id: String) -> Bool { id == otherCategoryId || id == otherCreditCategoryId }
+    /// Built-in categories that can't be deleted or converted: the two
+    /// fallbacks and Lent money.
+    static func isFallback(_ id: String) -> Bool { id == otherCategoryId || id == otherCreditCategoryId || id == lentCategoryId }
 
     static let categoryColors = [
         "#FF6B6B", "#FF7A59", "#FF9F7A", "#FFB340", "#E8D25A", "#5FD38D",

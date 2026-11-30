@@ -1,7 +1,7 @@
 import Foundation
 
-/// One spreadsheet row; `type` is "Expense", "Credit", "Repayment" or
-/// "Transfer". `forWhom` is "Me" or "Others" for expenses ("Others · Rahul"
+/// One spreadsheet row; `type` is "Expense", "Credit", "Repayment", "Lent"
+/// or "Transfer". `forWhom` is "Me" or "Others" for expenses ("Others · Rahul"
 /// when the share is someone's), and who paid for a repayment.
 struct ExportRow {
     let date: Date, time: String, type: String, category: String, account: String, note: String
