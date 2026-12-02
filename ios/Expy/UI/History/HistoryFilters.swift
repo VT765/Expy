@@ -25,8 +25,8 @@ struct HistoryFilters: Equatable, Hashable {
         if !categoryIds.isEmpty && !categoryIds.contains(e.categoryId) { return false }
         if !accountIds.isEmpty && !accountIds.contains(e.accountId ?? "") && !accountIds.contains(e.toAccountId ?? "") { return false }
         if let kind, e.kind != kind { return false }
-        // Others = shares spent on someone else, and money lent to them.
-        if let forWhom, (e.isForOthers || e.isLent) != (forWhom == .others) { return false }
+        // Others = shares spent on someone else, money lent to them and paying them back.
+        if let forWhom, (e.isForOthers || (e.kind == .expense && e.settlement)) != (forWhom == .others) { return false }
         if let minAmount, e.amount < minAmount { return false }
         if let maxAmount, e.amount > maxAmount { return false }
         if let from, e.date < calendar.startOfDay(for: from) { return false }

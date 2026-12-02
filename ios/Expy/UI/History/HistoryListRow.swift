@@ -9,8 +9,10 @@ struct HistoryListRow: View {
     let accountName: String?
     let toAccountName: String?
     var personName: String?
-    /// Their share, when this row is a split (`entry` is my part).
-    var partner: Entry?
+    /// The other parts, when this row is a split (`entry` is my part if I have one).
+    var partners: [Entry] = []
+    /// Every part's name and amount, for the split line.
+    var split: [(name: String, amount: Double)] = []
     let accounts: [Account]
     let byCategory: Bool
     @Environment(\.entryCards) private var entryCards
@@ -19,7 +21,7 @@ struct HistoryListRow: View {
     var body: some View {
         SwipeRow(edit: edit, delete: delete) {
             HistoryRow(entry: entry, category: category, accountName: accountName, toAccountName: toAccountName, byCategory: byCategory,
-                       personName: personName, partner: partner, open: showDetails)
+                       personName: personName, split: split, open: showDetails)
                 .padding(.horizontal, Theme.gutter)
                 .background(Theme.canvas)
         }
@@ -30,7 +32,7 @@ struct HistoryListRow: View {
                 Button("Edit", systemImage: "pencil", action: edit)
                 Button("Log again now", systemImage: "plus.square.on.square", action: duplicate)
                 Button("Make recurring…", systemImage: "arrow.triangle.2.circlepath", action: makeRecurring)
-                if entry.kind == .expense && partner == nil && !entry.isLent {
+                if entry.kind == .expense && partners.isEmpty && !entry.settlement {
                     Button(entry.forOthers ? "Switch to Me" : "Switch to Others",
                            systemImage: entry.forOthers ? "person" : "person.2", action: switchForWhom)
                 }
@@ -60,8 +62,8 @@ struct HistoryListRow: View {
         ToastCenter.shared.show(toOthers ? "Moved to Others" : "Moved to Me")
     }
 
-    /// Both halves of a split, or just this entry.
-    private var parts: [Entry] { [entry] + (partner.map { [$0] } ?? []) }
+    /// Every part of a split, or just this entry.
+    private var parts: [Entry] { [entry] + partners }
 
     private func move(to accountId: String) { parts.forEach { DataStore.shared.moveEntry($0, toAccount: accountId) } }
 

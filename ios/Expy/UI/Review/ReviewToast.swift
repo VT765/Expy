@@ -7,8 +7,12 @@ enum ReviewToast {
     /// "₹214 · Groceries" (" · ₹107 for others" when split).
     static func added(_ s: Suggestion, entries: [Entry], categoryName: String?) {
         var message = "\(s.kind == .credit ? "+" : "")\(Fmt.money(s.amount)) · \(categoryName ?? "Other")"
-        if s.kind == .expense, s.categoryId == Defaults.lentCategoryId, let name = s.personId.flatMap(DataStore.shared.person)?.name {
-            message = "Lent \(Fmt.money(s.amount)) to \(name)"
+        if let role = PersonRole(kind: s.kind, categoryId: s.categoryId), let name = s.personId.flatMap(DataStore.shared.person)?.name {
+            message = switch role {
+            case .lent: "Lent \(Fmt.money(s.amount)) to \(name)"
+            case .borrowed: "Borrowed \(Fmt.money(s.amount)) from \(name)"
+            case .paidBack: "Paid \(name) back \(Fmt.money(s.amount))"
+            }
         }
         if s.isForOthers {
             let parts = OthersSplit.split(total: s.amount, others: s.othersAmount)

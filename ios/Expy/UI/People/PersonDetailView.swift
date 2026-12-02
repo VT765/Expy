@@ -1,7 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// One person: what they owe, Settle up, and every share and repayment.
+/// One person: what they owe (or you owe them), Settle up / Pay back, Lend,
+/// Borrow, and every share, loan, borrow and repayment.
 /// Rename or delete them from the ••• menu.
 struct PersonDetailView: View {
     let personId: String
@@ -33,14 +34,20 @@ struct PersonDetailView: View {
                             .foregroundStyle(owed > 0 ? Theme.ink : Theme.danger)
                             .contentTransition(.numericText())
                     }
+                    // Settling goes whichever way the balance does: they pay you
+                    // back, or you pay them back.
+                    PrimaryButton(title: owed < -0.004 ? "Pay back" : "Settle up", icon: "checkmark.circle") {
+                        sheet = owed < -0.004 ? .payBack : .settle
+                    }
+                    .disabled(abs(owed) <= 0.004)
+                    .accessibilityHint(owed < -0.004 ? "Record money you paid \(name) back" : "Record money \(name) paid you back")
+                    .padding(.top, 6)
                     HStack(spacing: 10) {
                         PrimaryButton(title: "Lend", role: .secondary, icon: "arrow.up.forward") { sheet = .lend }
                             .accessibilityHint("Record money you gave \(name)")
-                        PrimaryButton(title: "Settle up", icon: "checkmark.circle") { sheet = .settle }
-                            .disabled(owed <= 0.004)
-                            .accessibilityHint("Record money \(name) paid you back")
+                        PrimaryButton(title: "Borrow", role: .secondary, icon: "arrow.down.left") { sheet = .borrow }
+                            .accessibilityHint("Record money \(name) gave you")
                     }
-                    .padding(.top, 6)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(18)
@@ -49,7 +56,7 @@ struct PersonDetailView: View {
                 .accessibilityElement(children: .contain)
 
                 SettingsSection(title: "History",
-                                hint: history.isEmpty ? "Shares you pay for \(name), money you lend them and what they pay back show up here." : nil) {
+                                hint: history.isEmpty ? "Shares you pay for \(name), money you lend or borrow, and repayments show up here." : nil) {
                     if !history.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(history) { e in

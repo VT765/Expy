@@ -5,7 +5,8 @@ import SwiftUI
 /// amount, debit/credit/transfer, Me | Others with the share for others,
 /// category (or From and To accounts for a transfer), account, date, note.
 /// A split is edited as one: the amount is the total, and the share field
-/// holds their part. "Lent money" asks who instead of Me | Others.
+/// holds each person's part. Lent / Borrowed money asks who instead of
+/// Me | Others.
 struct EditEntryCard: View {
     let entry: Entry
     let close: () -> Void
@@ -19,7 +20,9 @@ struct EditEntryCard: View {
     @State private var personId: String?
     /// Their share as typed; empty = all of it is for others.
     @State private var othersText = ""
-    /// The entries being edited: both halves of a split, or just `entry`.
+    /// More people in the split, beyond the first.
+    @State private var extraShares: [ShareLine] = []
+    /// The entries being edited: every part of a split, or just `entry`.
     @State private var parts: [Entry] = []
     @FocusState private var othersFocused: Bool
     @State private var categoryId = ""
@@ -52,8 +55,8 @@ struct EditEntryCard: View {
                         ForEach(kindOptions, id: \.0) { option in Text(option.1).tag(option.0) }
                     }
                     .pickerStyle(.segmented)
-                    if isLent {
-                        LentToField(personId: $personId)
+                    if let personRole {
+                        LentToField(personId: $personId, role: personRole)
                             .transition(.opacity)
                     } else if kind == .expense {
                         Picker("Spent for", selection: $forOthers) {
@@ -62,7 +65,8 @@ struct EditEntryCard: View {
                         }
                         .pickerStyle(.segmented)
                         if forOthers {
-                            OthersShareField(total: amount ?? 0, text: $othersText, focused: $othersFocused, personId: $personId)
+                            OthersShareField(total: amount ?? 0, text: $othersText, focused: $othersFocused, personId: $personId,
+                                             extra: $extraShares)
                                 .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
@@ -116,21 +120,30 @@ struct EditEntryCard: View {
         .onChange(of: kind) { _, _ in matchCategoryToKind() }
     }
 
-    private var isLent: Bool { kind == .expense && categoryId == Defaults.lentCategoryId }
+    /// Lent / Borrowed money: money between you and one person.
+    private var personRole: PersonRole? { kind == .transfer ? nil : PersonRole(kind: kind, categoryId: categoryId) }
+    private var isLent: Bool { personRole != nil }
+
+    private var shares: [DataStore.Share] {
+        [DataStore.Share(personId: personId, amount: othersText.isEmpty ? nil : AmountInput.value(othersText))]
+            + extraShares.map { DataStore.Share(personId: $0.personId, amount: $0.text.isEmpty ? nil : AmountInput.value($0.text)) }
+    }
 
     private var othersError: String? {
-        guard kind == .expense, forOthers, !isLent, !othersText.isEmpty else { return nil }
-        return OthersSplit.error(total: amount ?? 0, others: AmountInput.value(othersText))
+        guard kind == .expense, forOthers, !isLent else { return nil }
+        return OthersSplit.error(total: amount ?? 0, shares: shares.map(\.amount), people: shares.map(\.personId))
     }
 
     private func load() {
         parts = DataStore.shared.splitParts(of: entry)
-        let theirs = parts.first { $0.forOthers }
+        let shares = parts.filter(\.forOthers)
+        let theirs = shares.first
         amount = parts.map(\.amount).reduce(0, +)
         kind = entry.kind
         forOthers = theirs != nil
-        // A split shows their part; a share that's all theirs leaves the field empty.
+        // A split shows each part; a share that's all theirs leaves the field empty.
         othersText = parts.count > 1 ? AmountInput.trimmed(theirs?.amount ?? 0) : ""
+        extraShares = shares.dropFirst().map { ShareLine(personId: $0.personId, text: AmountInput.trimmed($0.amount)) }
         personId = (theirs ?? entry).personId
         categoryId = entry.categoryId
         date = entry.date
@@ -173,8 +186,8 @@ struct EditEntryCard: View {
             ToastCenter.shared.error(othersError)
             return
         }
-        if isLent && personId == nil {
-            ToastCenter.shared.error("Pick who you lent it to")
+        if let personRole, personId == nil {
+            ToastCenter.shared.error(personRole.prompt)
             return
         }
         if kind == .transfer && (accountId == nil || toAccountId == nil || accountId == toAccountId) {
@@ -190,8 +203,8 @@ struct EditEntryCard: View {
         }
         let share = kind == .expense && forOthers && !isLent
         DataStore.shared.saveSplittable(parts.isEmpty ? [entry] : parts, kind: kind, total: amount, forOthers: share,
-                                        others: share && !othersText.isEmpty ? AmountInput.value(othersText) : nil,
-                                        personId: share || isLent || entry.isSettlement ? personId : nil,
+                                        shares: share ? shares : [],
+                                        personId: isLent || entry.isSettlement ? personId : nil,
                                         categoryId: category, note: note, date: date,
                                         accountId: accountId, toAccountId: toAccountId)
         ToastCenter.shared.show("Changes saved")

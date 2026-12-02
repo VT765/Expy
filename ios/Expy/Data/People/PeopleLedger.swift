@@ -1,15 +1,18 @@
 import Foundation
 
 /// What people owe you, worked out from entries: each person's shares of
-/// your expenses plus what you lent them, minus what they've paid back.
-/// Deleted entries don't count.
+/// your expenses, what you lent them and what you paid back to them, minus
+/// what they paid back and what you borrowed from them. Negative means you
+/// owe them. Deleted entries don't count.
 enum PeopleLedger {
     /// Paise owed per person id (negative = you've been overpaid).
     static func owedPaise(_ entries: [Entry]) -> [String: Int] {
         entries.reduce(into: [:]) { out, e in
             guard e.deletedAt == nil, let id = e.personId else { return }
-            if e.isForOthers || e.isLent { out[id, default: 0] += e.amountPaise }
-            else if e.isSettlement { out[id, default: 0] -= e.amountPaise }
+            // Money out to them (a share, a loan, paying them back) raises it;
+            // money in from them (a repayment, a borrow) lowers it.
+            if e.isForOthers || (e.kind == .expense && e.settlement) { out[id, default: 0] += e.amountPaise }
+            else if e.kind == .credit && e.settlement { out[id, default: 0] -= e.amountPaise }
         }
     }
 
@@ -24,9 +27,15 @@ enum PeopleLedger {
         return Money.rupees(people.reduce(0) { $0 + max(0, owed[$1.id] ?? 0) })
     }
 
-    /// A person's shares, loans and repayments, newest first.
+    /// Everything you owe the given people.
+    static func totalYouOwe(_ entries: [Entry], people: [Person]) -> Double {
+        let owed = owedPaise(entries)
+        return Money.rupees(people.reduce(0) { $0 + max(0, -(owed[$1.id] ?? 0)) })
+    }
+
+    /// A person's shares, loans, borrows and repayments, newest first.
     static func history(of personId: String, in entries: [Entry]) -> [Entry] {
-        entries.filter { $0.deletedAt == nil && $0.personId == personId && ($0.isForOthers || $0.isLent || $0.isSettlement) }
+        entries.filter { $0.deletedAt == nil && $0.personId == personId && ($0.isForOthers || $0.settlement) }
             .sorted { $0.date > $1.date }
     }
 

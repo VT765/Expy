@@ -34,8 +34,9 @@ struct TapView: View {
 
 
 
-    /// "Lent money" is picked: ask who instead of Me | Others.
-    private var lending: Bool { model.kind == .expense && selected?.id == Defaults.lentCategoryId }
+    /// "Lent money" or "Borrowed money" is picked: ask who instead of Me | Others.
+    private var personRole: PersonRole? { model.isTransfer ? nil : PersonRole(kind: model.kind, categoryId: selected?.id) }
+    private var lending: Bool { personRole != nil }
 
     /// Credit shows the credit categories; debit (and transfer) the expense ones.
     /// Most-used first (last 60 days).
@@ -113,7 +114,7 @@ struct TapView: View {
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 6)
             if lending {
-                LentToField(personId: $model.lentTo)
+                LentToField(personId: $model.lentTo, role: personRole ?? .lent)
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 8)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -168,10 +169,11 @@ struct TapView: View {
         guard let selected else { return }
         let lent = lending
         model.save(category: selected, account: selectedAccount, toAccount: toAccount)
-        // A loan is a one-off: go back to everyday spending so the next entry
-        // isn't logged as a loan by mistake.
-        if lent, let everyday = shownCategories.first(where: { $0.id != Defaults.lentCategoryId }) {
-            withAnimation(.snappy) { categoryId = everyday.id }
+        // A loan or borrow is a one-off: go back to an everyday category so the
+        // next entry isn't logged as one by mistake.
+        if lent, let everyday = shownCategories.first(where: { !Defaults.isFallback($0.id) || $0.id == Defaults.otherCategoryId
+                                                               || $0.id == Defaults.otherCreditCategoryId }) {
+            withAnimation(.snappy) { setCategory(everyday.id) }
         }
     }
 

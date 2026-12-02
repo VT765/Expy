@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 
 /// Mid-size card with an entry's details: icon, amount, what, where, when,
-/// note. A split shows its total and both shares; editing or deleting it
-/// covers both. Edit or delete from here, or swipe the row (right edits,
+/// note. A split shows its total and everyone's share; editing or deleting
+/// it covers every part. Edit or delete from here, or swipe the row (right edits,
 /// left deletes).
 struct EntryDetailCard: View {
     let entry: Entry
@@ -13,10 +13,11 @@ struct EntryDetailCard: View {
     @Query private var accounts: [Account]
     @Query private var people: [Person]
 
-    /// Both halves of a split (mine first), or just this entry.
+    /// Every part of a split (mine first), or just this entry.
     private var parts: [Entry] { DataStore.shared.splitParts(of: entry) }
-    private var theirs: Entry? { parts.count > 1 ? parts[1] : nil }
-    private var personName: String? { (theirs ?? entry).personId.flatMap { id in people.first { $0.id == id }?.name } }
+    private var theirs: Entry? { parts.count > 1 ? parts.first { $0.forOthers } : nil }
+    private var personName: String? { name((theirs ?? entry).personId) }
+    private func name(_ id: String?) -> String? { id.flatMap { id in people.first { $0.id == id }?.name } }
 
     private var category: ExpenseCategory? { categories.first { $0.id == entry.categoryId } }
     private func accountName(_ id: String?) -> String? { id.flatMap { id in accounts.first { $0.id == id }?.name } }
@@ -38,8 +39,10 @@ struct EntryDetailCard: View {
             }
             if parts.count > 1 {
                 VStack(spacing: 10) {
-                    SummaryLine(label: "Your share", value: Fmt.money(parts[0].amount))
-                    SummaryLine(label: "\(personName ?? "Others")'s share", value: Fmt.money(parts[1].amount))
+                    ForEach(parts) { p in
+                        SummaryLine(label: p.forOthers ? "\(name(p.personId) ?? "Others")'s share" : "Your share",
+                                    value: Fmt.money(p.amount))
+                    }
                 }
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.well, lineWidth: 1))
@@ -54,8 +57,10 @@ struct EntryDetailCard: View {
                     SummaryLine(label: "Account", value: accountName(entry.accountId) ?? "—")
                 }
                 SummaryLine(label: "Date", value: entry.date.formatted(date: .abbreviated, time: .shortened))
-                if entry.isForOthers { SummaryLine(label: "For", value: personName ?? "Others") }
+                if entry.isForOthers && parts.count == 1 { SummaryLine(label: "For", value: personName ?? "Others") }
                 if entry.isLent { SummaryLine(label: "Lent to", value: personName ?? "—") }
+                if entry.isBorrowed { SummaryLine(label: "Borrowed from", value: personName ?? "—") }
+                if entry.isPayingBack { SummaryLine(label: "Paid back to", value: personName ?? "—") }
                 if entry.isSettlement { SummaryLine(label: "From", value: personName ?? "—") }
                 if entry.recurringRuleId != nil { SummaryLine(label: "Added by", value: "Recurring") }
             }
@@ -76,8 +81,8 @@ struct EntryDetailCard: View {
 
     private var typeText: String {
         switch entry.kind {
-        case .expense: entry.isLent ? "Lent · not spending" : theirs != nil ? "Debit · split" : entry.forOthers ? "Debit · for others" : "Debit"
-        case .credit: entry.settlement ? "Repayment · not income" : "Credit"
+        case .expense: entry.isLent ? "Lent · not spending" : entry.isPayingBack ? "Paid back · not spending" : theirs != nil ? "Debit · split" : entry.forOthers ? "Debit · for others" : "Debit"
+        case .credit: entry.isBorrowed ? "Borrowed · not income" : entry.settlement ? "Repayment · not income" : "Credit"
         case .transfer: "Transfer"
         }
     }

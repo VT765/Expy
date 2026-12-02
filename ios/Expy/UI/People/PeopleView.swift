@@ -14,15 +14,33 @@ struct PeopleView: View {
         let owed = PeopleLedger.owedPaise(entries)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Owed to you").font(.tFootnote).foregroundStyle(Theme.sub)
-                    Text(Fmt.money(PeopleLedger.totalOwed(entries, people: people)))
-                        .font(.app(34, .bold)).monospacedDigit().contentTransition(.numericText())
+                let youOwe = PeopleLedger.totalYouOwe(entries, people: people)
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Owed to you").font(.tFootnote).foregroundStyle(Theme.sub)
+                        Text(Fmt.money(PeopleLedger.totalOwed(entries, people: people)))
+                            .font(.app(34, .bold)).monospacedDigit().contentTransition(.numericText())
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    // Only when you've borrowed: what you owe others.
+                    if youOwe > 0.004 {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("You owe").font(.tFootnote).foregroundStyle(Theme.sub)
+                            Text(Fmt.money(youOwe))
+                                .font(.app(34, .bold)).monospacedDigit().foregroundStyle(Theme.danger)
+                                .contentTransition(.numericText())
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.card))
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
                 .padding(.top, 16)
 
                 SettingsSection(title: "People", hint: "When you log a shared expense, pick Others, then the person and their share.") {

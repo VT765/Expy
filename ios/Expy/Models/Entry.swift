@@ -64,9 +64,13 @@ extension SchemaV6 {
 
         var isCredit: Bool { kind == .credit }
         /// Money someone paid you back (see `settlement`).
-        var isSettlement: Bool { kind == .credit && settlement }
+        var isSettlement: Bool { kind == .credit && settlement && categoryId != Defaults.borrowedCategoryId }
         /// Money you lent someone (see `settlement`).
-        var isLent: Bool { kind == .expense && settlement }
+        var isLent: Bool { kind == .expense && settlement && categoryId != Defaults.borrowedCategoryId }
+        /// Money someone lent you: you owe it back. Not income.
+        var isBorrowed: Bool { kind == .credit && settlement && categoryId == Defaults.borrowedCategoryId }
+        /// You paying back money you borrowed. Not spending.
+        var isPayingBack: Bool { kind == .expense && settlement && categoryId == Defaults.borrowedCategoryId }
         /// A credit that counts as money received (not a repayment).
         var isIncome: Bool { kind == .credit && !settlement }
         var isTransfer: Bool { kind == .transfer }

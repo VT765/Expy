@@ -75,7 +75,7 @@ final class ReviewInbox {
                                        date: s.date, accountId: s.accountId, forOthers: true,
                                        personId: s.personId.flatMap(store.person)?.id, splitId: splitId))
         } else {
-            // In "Lent money", personId is who you lent it to.
+            // In Lent / Borrowed money, personId is who the money went to or came from.
             made.append(store.addEntry(kind: s.kind, amount: s.amount, categoryId: s.categoryId, note: s.note,
                                        date: s.date, accountId: s.accountId, personId: s.personId.flatMap(store.person)?.id))
         }

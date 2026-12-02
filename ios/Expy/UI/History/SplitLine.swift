@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// "You ₹238.36 · Dhaval ₹118" under a split row and on its cards.
+/// "You ₹238.36 · Dhaval ₹118 · Priya ₹118" under a split row.
 struct SplitLine: View {
-    let mine: Double
-    let theirs: Double
-    let name: String
+    /// Each part in order: "You" for my part, else the person's name.
+    let parts: [(name: String, amount: Double)]
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "arrow.triangle.branch").font(.app(10, .semibold)).accessibilityHidden(true)
-            Text("You \(Fmt.money(mine)) · \(name) \(Fmt.money(theirs))").monospacedDigit()
+            Text(parts.map { "\($0.name) \(Fmt.money($0.amount))" }.joined(separator: " · ")).monospacedDigit()
         }
         .font(.tFootnote)
         .foregroundStyle(Theme.sub)

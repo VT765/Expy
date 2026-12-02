@@ -76,11 +76,12 @@ struct HistoryView: View {
                         Section {
                             ForEach(HistoryItem.rows(section.items, splits: splits)) { item in
                                 let e = item.entry
+                                let split = Self.splitParts(item, names: personNames)
                                 HistoryListRow(entry: e, category: categories[e.categoryId] ?? categories[Defaults.otherCategoryId],
                                                accountName: e.accountId.flatMap { names[$0] },
                                                toAccountName: e.toAccountId.flatMap { names[$0] },
-                                               personName: (item.partner ?? e).personId.flatMap { personNames[$0] },
-                                               partner: item.partner, accounts: accounts,
+                                               personName: split.isEmpty ? e.personId.flatMap { personNames[$0] } : Self.tag(split),
+                                               partners: item.partners, split: split, accounts: accounts,
                                                byCategory: grouping == "category")
                             }
                         } header: {
@@ -147,4 +148,21 @@ struct HistoryView: View {
         if let g = Demo.value("-demoGroup") { grouping = g }
     }
     #endif
+}
+
+extension HistoryView {
+    /// A split's parts as "You" / the person's name with amounts; empty when not split.
+    static func splitParts(_ item: HistoryItem, names: [String: String]) -> [(name: String, amount: Double)] {
+        guard !item.partners.isEmpty else { return [] }
+        return ([item.entry] + item.partners).map { p in
+            (p.forOthers ? p.personId.flatMap { names[$0] } ?? "Others" : "You", p.amount)
+        }
+    }
+
+    /// The row's tag for a split: "Rahul", or "Rahul +1" with more people.
+    static func tag(_ split: [(name: String, amount: Double)]) -> String {
+        let others = split.map(\.name).filter { $0 != "You" }
+        guard let first = others.first else { return "Others" }
+        return others.count > 1 ? "\(first) +\(others.count - 1)" : first
+    }
 }

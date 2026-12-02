@@ -2,17 +2,18 @@ import SwiftUI
 
 /// Emoji, category/note, amount and account · time. Transfers show
 /// "From → To" with a neutral, unsigned amount. A split shows its total,
-/// with "You ₹X · Dhaval ₹Y" underneath.
+/// with "You ₹X · Dhaval ₹Y · Priya ₹Z" underneath.
 struct HistoryRow: View {
     let entry: Entry
     let category: ExpenseCategory?
     let accountName: String?
     let toAccountName: String?
     let byCategory: Bool
-    /// Who a share is for, who you lent to, or who paid you back.
+    /// Who a share is for ("Rahul +1" for several), who you lent to or
+    /// borrowed from, or who paid you back.
     var personName: String?
-    /// The other half of a split (their share); `entry` is my part.
-    var partner: Entry?
+    /// Every part of a split in order ("You" for mine); empty when not split.
+    var split: [(name: String, amount: Double)] = []
     let open: () -> Void
 
     var body: some View {
@@ -27,7 +28,7 @@ struct HistoryRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(title).font(.tHeadline).lineLimit(1)
-                        if entry.isForOthers || partner != nil { OthersTag(name: personName) }
+                        if entry.isForOthers || !split.isEmpty { OthersTag(name: personName) }
                     }
                     Text(subtitle).font(.tBody).foregroundStyle(Theme.sub).lineLimit(1)
                 }
@@ -43,13 +44,13 @@ struct HistoryRow: View {
                 }
             }
             // A split's shares get the full width under the title, so they never truncate.
-            if let partner {
-                SplitLine(mine: entry.amount, theirs: partner.amount, name: personName ?? "Others")
+            if !split.isEmpty {
+                SplitLine(parts: split)
                     .padding(.leading, 46 + 14)
             }
           }
             .padding(.horizontal, 12)
-            .padding(.vertical, partner == nil ? 0 : 8)
+            .padding(.vertical, split.isEmpty ? 0 : 8)
             .frame(minHeight: 72)
             .contentShape(.rect)
         }
@@ -59,7 +60,7 @@ struct HistoryRow: View {
         .accessibilityHint("Shows details. Swipe right to edit, left to delete.")
     }
 
-    private var total: Double { entry.amount + (partner?.amount ?? 0) }
+    private var total: Double { split.isEmpty ? entry.amount : split.reduce(0) { $0 + $1.amount } }
 
     private var route: String { "\(accountName ?? "?") → \(toAccountName ?? "?")" }
 
@@ -67,6 +68,8 @@ struct HistoryRow: View {
         if entry.isTransfer { return route }
         if entry.isSettlement { return "\(personName ?? "Someone") paid back" }
         if entry.isLent { return personName.map { "Lent to \($0)" } ?? "Lent money" }
+        if entry.isBorrowed { return personName.map { "Borrowed from \($0)" } ?? "Borrowed money" }
+        if entry.isPayingBack { return personName.map { "Paid \($0) back" } ?? "Paid back" }
         return byCategory && !entry.note.isEmpty ? entry.note : (category?.name ?? "Other")
     }
 
@@ -93,12 +96,15 @@ struct HistoryRow: View {
                     entry.note, Fmt.time(entry.date)].filter { !$0.isEmpty }.joined(separator: ", ")
         }
         var parts = [(entry.isCredit ? "Credit " : "Debit ") + Fmt.money(total), category?.name ?? "Other"]
-        if entry.isForOthers { parts.append("for \(personName ?? "others")") }
-        if let partner {
-            parts.append("split: you \(Fmt.money(entry.amount)), \(personName ?? "others") \(Fmt.money(partner.amount))")
+        if !split.isEmpty {
+            parts.append("split: " + split.map { "\($0.name == "You" ? "you" : $0.name) \(Fmt.money($0.amount))" }.joined(separator: ", "))
+        } else if entry.isForOthers {
+            parts.append("for \(personName ?? "others")")
         }
         if entry.isSettlement { parts = ["Repayment " + Fmt.money(entry.amount), "from \(personName ?? "someone")"] }
         if entry.isLent { parts = ["Lent " + Fmt.money(entry.amount), "to \(personName ?? "someone")"] }
+        if entry.isBorrowed { parts = ["Borrowed " + Fmt.money(entry.amount), "from \(personName ?? "someone")"] }
+        if entry.isPayingBack { parts = ["Paid back " + Fmt.money(entry.amount), "to \(personName ?? "someone")"] }
         if !entry.note.isEmpty { parts.append(entry.note) }
         if let accountName { parts.append(accountName) }
         parts.append(Fmt.time(entry.date))

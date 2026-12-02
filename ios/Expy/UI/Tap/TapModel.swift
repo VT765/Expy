@@ -16,15 +16,17 @@ final class TapModel {
     /// Me (false) or Others (true); resets to Me after every save. Going
     /// back to Me clears the amount for others.
     private(set) var forOthers = false {
-        didSet { if !forOthers { othersAmount = ""; personId = nil } }
+        didSet { if !forOthers { othersAmount = ""; personId = nil; extraShares = [] } }
     }
     /// With Others: who the share is for (nil = others in general).
     var personId: String?
-    /// With the "Lent money" category: who you lent to (required).
+    /// With Lent money / Borrowed money: who you lent to or borrowed from (required).
     var lentTo: String?
     /// With Others: how much of `amount` was spent on others, as typed.
     /// Empty means all of it.
     var othersAmount = ""
+    /// With Others: more people to split with, beyond `personId`.
+    var extraShares: [ShareLine] = []
     /// Others was chosen because the note names a relation, not by a tap.
     private(set) var othersAuto = false
     @ObservationIgnored private var forWhomTouched = false
@@ -48,8 +50,14 @@ final class TapModel {
     /// Why the amount for others can't be saved, if it can't: it must be
     /// above zero and no more than the whole amount.
     var othersAmountError: String? {
-        guard showsOthersAmount, !othersAmount.isEmpty else { return nil }
-        return OthersSplit.error(total: value, others: othersValue)
+        guard showsOthersAmount else { return nil }
+        return OthersSplit.error(total: value, shares: shares.map(\.amount), people: shares.map(\.personId))
+    }
+
+    /// Each person's share as typed: the first person, then any extra ones.
+    var shares: [DataStore.Share] {
+        [DataStore.Share(personId: personId, amount: othersAmount.isEmpty ? nil : othersValue)]
+            + extraShares.map { DataStore.Share(personId: $0.personId, amount: $0.text.isEmpty ? nil : AmountInput.value($0.text)) }
     }
 
     /// My part and others' part of `total`, in exact paise. Nil `others`
@@ -72,7 +80,7 @@ final class TapModel {
 
     /// Debit / Credit / Transfer changed: only debits can be for others.
     func kindChanged() {
-        if kind != .expense { othersAmount = ""; personId = nil }
+        if kind != .expense { othersAmount = ""; personId = nil; extraShares = [] }
         updatePrediction()
     }
 
@@ -143,14 +151,15 @@ final class TapModel {
     /// different accounts.
     func canSave(from: Account?, to: Account?, lending: Bool = false) -> Bool {
         guard value > 0 else { return false }
-        if lending { return kind == .expense && lentTo != nil }
+        if lending { return !isTransfer && lentTo != nil }
         guard othersAmountError == nil else { return false }
         return !isTransfer || (from != nil && to != nil && from?.id != to?.id)
     }
 
     /// Saves the entry, shows feedback, then resets the form.
     func save(category: ExpenseCategory, account: Account?, toAccount: Account?) {
-        let lending = kind == .expense && category.id == Defaults.lentCategoryId
+        let role = isTransfer ? nil : PersonRole(kind: kind, categoryId: category.id)
+        let lending = role != nil
         guard canSave(from: account, to: toAccount, lending: lending) else { return }
         // Picked something other than the guess: learn it with extra weight.
         if let p = prediction, !isTransfer, p.categoryId != category.id, p.confidence >= CategoryPrediction.suggest {
@@ -158,33 +167,33 @@ final class TapModel {
         }
         let categoryId = isTransfer ? Defaults.transferCategoryId : category.id
         let date = entryDate()
-        // Part for others: saved as its own Others entry beside my part, same
-        // category, note, date and account, so both count where they belong.
-        let parts = showsOthersAmount && !lending ? Self.split(total: value, others: othersAmount.isEmpty ? nil : othersValue) : nil
-        let splitId = parts.flatMap { $0.mine > 0 ? "split_\(UUID().uuidString.lowercased())" : nil }
-        let person = parts != nil ? personId.flatMap(DataStore.shared.person) : nil
-        var saved: [Entry] = []
-        if let parts, parts.mine > 0 {
-            saved.append(DataStore.shared.addEntry(kind: kind, amount: parts.mine, categoryId: categoryId, note: note, date: date,
-                                                   accountId: account?.id, forOthers: false, splitId: splitId))
-        }
+        // Shares for others: each saved as its own Others entry beside my part,
+        // same category, note, date and account, linked by a split id, so each
+        // counts where it belongs.
+        let splitting = showsOthersAmount && !lending
+        let shares = shares
         let borrower = lending ? lentTo.flatMap(DataStore.shared.person) : nil
-        let e = DataStore.shared.addEntry(kind: kind, amount: parts?.others ?? value,
-                                          categoryId: categoryId, note: note,
-                                          date: date, accountId: account?.id, toAccountId: toAccount?.id,
-                                          forOthers: parts != nil, personId: borrower?.id ?? person?.id, splitId: splitId)
-        saved.append(e)
+        let saved: [Entry] = splitting
+            ? DataStore.shared.addSplit(kind: kind, total: value, shares: shares, categoryId: categoryId, note: note,
+                                        date: date, accountId: account?.id)
+            : [DataStore.shared.addEntry(kind: kind, amount: value, categoryId: categoryId, note: note,
+                                         date: date, accountId: account?.id, toAccountId: toAccount?.id, personId: borrower?.id)]
+        let names = shares.map { $0.personId.flatMap(DataStore.shared.person)?.name ?? "others" }
+        let mine = splitting ? OthersSplit.split(total: value, shares: shares.map(\.amount)).mine : 0
         savedCount += 1
         Haptics.success()
         // "₹80 · Food", with Undo (like deleting in History).
         let message: String
-        if let borrower {
-            message = "Lent \(Fmt.money(value)) to \(borrower.name)"
+        if let borrower, let role {
+            message = role == .borrowed ? "Borrowed \(Fmt.money(value)) from \(borrower.name)"
+                : role == .paidBack ? "Paid \(borrower.name) back \(Fmt.money(value))"
+                : "Lent \(Fmt.money(value)) to \(borrower.name)"
         } else if isTransfer, let account, let toAccount {
             message = "\(Fmt.money(value)) · \(account.name) → \(toAccount.name)"
         } else {
             message = "\(credit ? "+" : "")\(Fmt.money(value)) · \(category.name)"
-                + (e.forOthers ? (parts.map { $0.mine > 0 ? " · \(Fmt.money($0.others)) for \(person?.name ?? "others")" : " · for \(person?.name ?? "others")" } ?? "") : "")
+                + (!splitting ? "" : names.count > 1 ? " · split with \(names.count) people"
+                   : mine > 0 ? " · \(Fmt.money(value - mine)) for \(names[0])" : " · for \(names[0])")
         }
         ToastCenter.shared.show(message, action: ("Undo", { [weak self] in self?.undo(saved) }))
 
@@ -215,6 +224,7 @@ final class TapModel {
         forOthers = false
         othersAmount = ""
         personId = nil
+        extraShares = []
         lentTo = nil
         othersAuto = false
         forWhomTouched = false

@@ -8,6 +8,9 @@ enum Defaults {
     /// Built-in "Lent money" debit category: money you lend someone. Not
     /// spending; it adds to what they owe you. Can't be deleted.
     static let lentCategoryId = "cat_lent"
+    /// Built-in "Borrowed money" credit category: money someone lends you.
+    /// Not income; you owe it back. A debit in it is you paying them back.
+    static let borrowedCategoryId = "inc_borrowed"
     static let cashAccountId = "acc_cash"
     /// Transfers have no category.
     static let transferCategoryId = ""
@@ -36,6 +39,7 @@ enum Defaults {
         ("inc_freelance", "Freelance", "🧑‍💻", "#B48CFF"),
         ("inc_gift", "Gift", "🎁", "#FF5C8A"),
         (otherCreditCategoryId, "Other income", "✨", "#9DB0C4"),
+        (borrowedCategoryId, "Borrowed money", "🫴", "#C9A86A"),
     ]
 
     /// Every default category with its kind, in display order per kind.
@@ -50,8 +54,17 @@ enum Defaults {
     }
 
     /// Built-in categories that can't be deleted or converted: the two
-    /// fallbacks and Lent money.
-    static func isFallback(_ id: String) -> Bool { id == otherCategoryId || id == otherCreditCategoryId || id == lentCategoryId }
+    /// fallbacks, Lent money and Borrowed money.
+    static func isFallback(_ id: String) -> Bool {
+        id == otherCategoryId || id == otherCreditCategoryId || id == lentCategoryId || id == borrowedCategoryId
+    }
+
+    /// Money between you and one person rather than spending or income:
+    /// a debit in Lent money (a loan), a credit in Borrowed money (a
+    /// borrow) or a debit in Borrowed money (paying a borrow back).
+    static func isPersonMoney(kind: TransactionKind, categoryId: String) -> Bool {
+        (kind == .expense && categoryId == lentCategoryId) || (kind != .transfer && categoryId == borrowedCategoryId)
+    }
 
     static let categoryColors = [
         "#FF6B6B", "#FF7A59", "#FF9F7A", "#FFB340", "#E8D25A", "#5FD38D",

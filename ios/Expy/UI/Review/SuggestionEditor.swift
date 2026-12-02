@@ -49,7 +49,7 @@ struct SuggestionEditor: View {
                     }
                     .background(RoundedRectangle(cornerRadius: 14).fill(Theme.raised))
                     if lending {
-                        LentToField(personId: $personId)
+                        LentToField(personId: $personId, role: personRole ?? .lent)
                             .transition(.opacity)
                     } else if isExpense {
                         VStack(alignment: .leading, spacing: 8) {
@@ -104,8 +104,9 @@ struct SuggestionEditor: View {
         }
     }
 
-    /// "Lent money" is picked: ask who instead of Me | Others.
-    private var lending: Bool { isExpense && suggestion.categoryId == Defaults.lentCategoryId }
+    /// "Lent money" or "Borrowed money" is picked: ask who instead of Me | Others.
+    private var personRole: PersonRole? { PersonRole(kind: suggestion.kind, categoryId: suggestion.categoryId) }
+    private var lending: Bool { personRole != nil }
 
     private func load() {
         amountText = AmountInput.trimmed(suggestion.amount)
