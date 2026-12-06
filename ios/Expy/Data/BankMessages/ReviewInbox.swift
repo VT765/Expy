@@ -65,15 +65,10 @@ final class ReviewInbox {
         let store = DataStore.shared
         var made: [Entry] = []
         if s.isForOthers {
-            let parts = OthersSplit.split(total: s.amount, others: s.othersAmount)
-            let splitId = parts.mine > 0 ? "split_\(UUID().uuidString.lowercased())" : nil
-            if parts.mine > 0 {
-                made.append(store.addEntry(kind: s.kind, amount: parts.mine, categoryId: s.categoryId, note: s.note,
-                                           date: s.date, accountId: s.accountId, splitId: splitId))
-            }
-            made.append(store.addEntry(kind: s.kind, amount: parts.others, categoryId: s.categoryId, note: s.note,
-                                       date: s.date, accountId: s.accountId, forOthers: true,
-                                       personId: s.personId.flatMap(store.person)?.id, splitId: splitId))
+            // My part plus each person's share, linked as one split.
+            let shares = s.shares.map { DataStore.Share(personId: $0.personId.flatMap(store.person)?.id, amount: $0.amount) }
+            made = store.addSplit(kind: s.kind, total: s.amount, shares: shares, categoryId: s.categoryId, note: s.note,
+                                  date: s.date, accountId: s.accountId)
         } else {
             // In Lent / Borrowed money, personId is who the money went to or came from.
             made.append(store.addEntry(kind: s.kind, amount: s.amount, categoryId: s.categoryId, note: s.note,

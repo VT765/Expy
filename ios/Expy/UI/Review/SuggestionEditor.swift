@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 
 /// Adjust a suggestion before adding it: debit/credit, amount, Me | Others
-/// (with the amount for others, like Tap), category (most-used first),
-/// account, date and note. Add and Dismiss both offer Undo.
+/// (with each person's share, like Tap; "+" adds more people), category
+/// (most-used first), account, date and note. Add and Dismiss both offer Undo.
 struct SuggestionEditor: View {
     @State var suggestion: Suggestion
     @Query(filter: #Predicate<ExpenseCategory> { $0.deletedAt == nil }, sort: \ExpenseCategory.order)
@@ -14,6 +14,8 @@ struct SuggestionEditor: View {
     @State private var forOthers = false
     @State private var personId: String?
     @State private var othersText = ""
+    /// More people in the split, beyond the first.
+    @State private var extraShares: [ShareLine] = []
     /// Entries per category over the last 60 days, read once when the editor opens.
     @State private var usage: [String: Int] = [:]
     @FocusState private var othersFocused: Bool
@@ -23,9 +25,14 @@ struct SuggestionEditor: View {
     private var shownCategories: [ExpenseCategory] {
         CategoryOrder.byUsage(categories.filter { $0.isCredit == !isExpense }, counts: usage)
     }
+    private var shares: [DataStore.Share] {
+        [DataStore.Share(personId: personId, amount: othersText.isEmpty ? nil : AmountInput.value(othersText))]
+            + extraShares.map { DataStore.Share(personId: $0.personId, amount: $0.text.isEmpty ? nil : AmountInput.value($0.text)) }
+    }
+
     private var othersError: String? {
-        guard isExpense, forOthers, !othersText.isEmpty else { return nil }
-        return OthersSplit.error(total: amount, others: AmountInput.value(othersText))
+        guard isExpense, forOthers, !lending else { return nil }
+        return OthersSplit.error(total: amount, shares: shares.map(\.amount), people: shares.map(\.personId))
     }
 
     var body: some View {
@@ -59,7 +66,8 @@ struct SuggestionEditor: View {
                                 MeOthersToggle(forOthers: forOthers, set: setForOthers)
                             }
                             if forOthers {
-                                OthersShareField(total: amount, text: $othersText, focused: $othersFocused, personId: $personId)
+                                OthersShareField(total: amount, text: $othersText, focused: $othersFocused, personId: $personId,
+                                                 extra: $extraShares)
                                     .transition(.move(edge: .top).combined(with: .opacity))
                             }
                         }
@@ -113,6 +121,7 @@ struct SuggestionEditor: View {
         forOthers = suggestion.isForOthers
         othersText = suggestion.othersAmount.map(AmountInput.trimmed) ?? ""
         personId = suggestion.personId
+        extraShares = (suggestion.extraShares ?? []).map { ShareLine(personId: $0.personId, text: AmountInput.trimmed($0.amount)) }
         usage = DataStore.shared.categoryUsage(days: 60)
     }
 
@@ -122,6 +131,7 @@ struct SuggestionEditor: View {
         if !value {
             othersText = ""
             personId = nil
+            extraShares = []
             othersFocused = false
         }
     }
@@ -150,6 +160,8 @@ struct SuggestionEditor: View {
         s.forOthers = isExpense && forOthers && !lending ? true : nil
         s.othersAmount = s.forOthers == true && !othersText.isEmpty ? AmountInput.value(othersText) : nil
         s.personId = s.forOthers == true || lending ? personId : nil
+        s.extraShares = s.forOthers == true && !extraShares.isEmpty
+            ? extraShares.map { Suggestion.ExtraShare(personId: $0.personId, amount: AmountInput.value($0.text)) } : nil
         s.note = s.note.trimmingCharacters(in: .whitespaces)
         let entries = ReviewInbox.shared.accept(s)
         Haptics.success()

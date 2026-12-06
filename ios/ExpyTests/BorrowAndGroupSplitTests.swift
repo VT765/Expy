@@ -105,4 +105,21 @@ struct BorrowAndGroupSplitTests {
         let owed = PeopleLedger.owedPaise([mine, dhaval, priya])
         #expect(owed["per_dhaval"] == 11_800 && owed["per_priya"] == 11_800)
     }
+
+    @Test func reviewSuggestionKeepsEveryShare() throws {
+        var s = Suggestion(kind: .expense, amount: 470, date: .now, categoryId: "cat_food", note: "Dinner")
+        s.forOthers = true
+        s.othersAmount = 55
+        s.personId = "per_a"
+        s.extraShares = [.init(personId: "per_b", amount: 55), .init(personId: "per_c", amount: 55)]
+        #expect(s.shares.map(\.personId) == ["per_a", "per_b", "per_c"])
+        #expect(OthersSplit.split(total: s.amount, shares: s.shares.map(\.amount)).mine == 305)
+        // Saved and loaded again (and older items without extra shares still load).
+        let back = try JSONDecoder().decode(Suggestion.self, from: JSONEncoder().encode(s))
+        #expect(back.extraShares?.count == 2)
+        var old = s
+        old.extraShares = nil
+        let oldBack = try JSONDecoder().decode(Suggestion.self, from: JSONEncoder().encode(old))
+        #expect(oldBack.shares.count == 1)
+    }
 }

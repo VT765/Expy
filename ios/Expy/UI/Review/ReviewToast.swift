@@ -15,9 +15,11 @@ enum ReviewToast {
             }
         }
         if s.isForOthers {
-            let parts = OthersSplit.split(total: s.amount, others: s.othersAmount)
+            let shares = s.shares
+            let parts = OthersSplit.split(total: s.amount, shares: shares.map(\.amount))
             let whom = s.personId.flatMap(DataStore.shared.person)?.name ?? "others"
-            message += parts.mine > 0 ? " · \(Fmt.money(parts.others)) for \(whom)" : " · for \(whom)"
+            message += shares.count > 1 ? " · split with \(shares.count) people"
+                : parts.mine > 0 ? " · \(Fmt.money(s.amount - parts.mine)) for \(whom)" : " · for \(whom)"
         }
         ToastCenter.shared.show(message, action: ("Undo", { undo(entries, restoring: [s]) }))
     }
