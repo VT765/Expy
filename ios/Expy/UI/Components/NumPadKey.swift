@@ -8,6 +8,8 @@ struct NumPadKey: View {
     let height: Double
     /// Lets the key shrink down to this height when space is short (nil = fixed).
     var minHeight: Double?
+    /// The key's colour: operator keys on the calculator pad use a darker well.
+    var fill = Theme.raised
     let action: () -> Void
 
     var body: some View {
@@ -21,7 +23,7 @@ struct NumPadKey: View {
             }
             .frame(maxWidth: .infinity, minHeight: minHeight ?? height, maxHeight: minHeight == nil ? nil : height)
             .foregroundStyle(Theme.ink)
-            .background(RoundedRectangle(cornerRadius: 20).fill(Theme.raised))
+            .background(RoundedRectangle(cornerRadius: 20).fill(fill))
         }
         .buttonStyle(NumPadKeyStyle())
         .accessibilityLabel(accessibilityName ?? label ?? "")

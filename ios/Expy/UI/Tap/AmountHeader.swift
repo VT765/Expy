@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// "How much?", today's spending, and the big rupee amount. Digits come
-/// from the in-app number pad below the form; empty shows a faint "0".
+/// "How much?", today's spending (or, while a sum is typed, the sum:
+/// "250 + 120"), and the big rupee amount. Digits come from the calculator
+/// pad below the form; empty shows a faint "0".
 /// While the note (or the amount for others) is being typed, tapping the
 /// amount puts that keyboard away so the pad comes back.
 struct AmountHeader: View {
     @Bindable var model: TapModel
     /// Puts away the system keyboard, bringing the number pad back.
     let showPad: () -> Void
-    /// Opens the insights drawer.
+    /// Opens the Insights tab.
     let openInsights: () -> Void
 
     private var isEmpty: Bool { model.amount.isEmpty }
@@ -19,7 +20,18 @@ struct AmountHeader: View {
                 Text(model.isTransfer ? "How much to move?" : model.credit ? "How much came in?" : "How much?")
                     .font(.app(13, .medium))
                     .foregroundStyle(Theme.sub)
-                TodaySpentLine(open: openInsights)
+                if AmountCalc.isSum(model.expression) {
+                    Text(AmountCalc.display(model.expression))
+                        .font(.app(14, .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.sub)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(minHeight: 22)
+                        .accessibilityLabel("Sum: \(AmountCalc.display(model.expression))")
+                } else {
+                    TodaySpentLine(open: openInsights)
+                }
             }
             Button(action: showPad) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

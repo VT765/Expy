@@ -97,16 +97,4 @@ struct InsightsTests {
         #expect(BudgetStatus(spent: 100, budget: 100) == .close)
         #expect(BudgetStatus(spent: 101, budget: 100) == .over)
     }
-
-    @Test func drawerSnapsToTheNearestHeight() {
-        let m = DrawerMetrics(container: 600, freeSpace: 200, firstRow: 150)
-        #expect(m.peek == 180)
-        #expect(m.half == 300) // peek + 120 beats header + row + 20 (234)
-        #expect(m.full == 544)
-        #expect(m.target(projected: 200) == .peek)
-        #expect(m.target(projected: 330) == .half)
-        #expect(m.target(projected: 900) == .full)
-        #expect(m.opening(240) == 0.5)
-        #expect(!DrawerMetrics(container: 600, freeSpace: 40, firstRow: 150).isAvailable)
-    }
 }

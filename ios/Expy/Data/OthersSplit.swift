@@ -54,6 +54,12 @@ enum OthersSplit {
     static func equalShare(total: Double, people: Int) -> Double {
         Money.rupees(Money.paise(total) / (max(1, people) + 1))
     }
+
+    /// All of it for `people` others, none for me: each person's share,
+    /// rounded down to the paisa (I keep the odd paise).
+    static func theirShare(total: Double, people: Int) -> Double {
+        Money.rupees(Money.paise(total) / max(1, people))
+    }
 }
 
 /// One extra person in a split (beyond the first): who, and their share as typed.

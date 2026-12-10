@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 
 /// "Today: ₹1,240 ›" under "How much?": my spending so far today (not money
-/// spent on others, credits or transfers). Tap it to open the insights
-/// drawer. Reads only the last two days of entries; moves on at midnight.
+/// spent on others, credits or transfers). Tap it to open the
+/// Insights tab. Reads only the last two days of entries; moves on at midnight.
 struct TodaySpentLine: View {
     let open: () -> Void
     @Query private var entries: [Entry]

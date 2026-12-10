@@ -5,6 +5,8 @@ import SwiftUI
 struct MeOthersToggle: View {
     let forOthers: Bool
     let set: (Bool) -> Void
+    /// Stretch across the row instead of hugging the labels.
+    var expands = false
     @State private var choice = false
 
     var body: some View {
@@ -13,7 +15,7 @@ struct MeOthersToggle: View {
             Text("Others").tag(true)
         }
         .pickerStyle(.segmented)
-        .fixedSize()
+        .fixedSize(horizontal: !expands, vertical: false)
         .onAppear { choice = forOthers }
         // Follow the note's auto-switch, and report taps back to the model.
         .onChange(of: forOthers) { _, value in choice = value }

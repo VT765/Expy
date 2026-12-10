@@ -1,11 +1,12 @@
 import SwiftData
 import SwiftUI
 
-/// Home: "How much?" and the big amount, Debit | Credit | Transfer, category
-/// chips (or "To" accounts), dates, account + Me | Others (with the amount
-/// for others once Others is picked), note, the number pad, then Save.
-/// The amount is typed on the in-app pad, which is always there except
-/// while the note (or amount for others) has the system keyboard up.
+/// Home: log an entry. The big amount (with the sum above it while one is
+/// typed), Spent | Received | Transfer, the categories (or "To" accounts),
+/// then the date with HDFC | BOB | Cash, Me | Others beside a small note
+/// button (it opens the note card), the split panel when Others is picked,
+/// and the calculator pad with Save built in. The pad takes whatever height
+/// is left; nothing here raises the system keyboard over it.
 struct TapView: View {
     @Query(filter: #Predicate<ExpenseCategory> { $0.deletedAt == nil }, sort: \ExpenseCategory.order)
     private var categories: [ExpenseCategory]
@@ -15,22 +16,12 @@ struct TapView: View {
     @AppStorage("lastCreditCategory") private var creditCategoryId = "inc_salary"
     @AppStorage("lastTransferTo") private var toAccountId = ""
     @State private var model = TapModel()
-    @FocusState private var noteFocused: Bool
-    @FocusState private var othersFocused: Bool
-    /// Empty space under the form, filled by the insights drawer's peek.
-    @State private var freeSpace: CGFloat = 0
-    /// Height of the page above the tab bar, to size the number pad's keys.
-    @State private var pageHeight: CGFloat = 0
-    /// Bumped by "Today: ₹X" to open the insights drawer fully.
-    @State private var insightsRequest = 0
+    @State private var editingNote = false
+    @Environment(\.appRouter) private var router
 
-    /// The pad gives way to the system keyboard while a text field is typed in.
-    private var showsPad: Bool { !noteFocused && !othersFocused }
-    /// Keys as tall as the screen allows: 46 pt on most iPhones, smaller on
-    /// short ones. When an extra row (amount for others, or Lent to) needs
-    /// the room, the pad's keys shrink to fit instead of pushing the screen
-    /// under the Dynamic Island and the tab bar.
-    private var keyHeight: Double { pageHeight >= 700 ? 46 : pageHeight >= 620 ? 42 : 38 }
+    /// The tallest a pad key gets; keys shrink (down to 30 pt) when the
+    /// split panel or Lent to needs the room.
+    private let keyHeight = 76.0
 
 
 
@@ -58,18 +49,7 @@ struct TapView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            form
-                // Swipe up from the free space (where there's room), or tap "Today: ₹X", for insights.
-                .overlay { InsightsDrawerHost(freeSpace: freeSpace, openRequest: insightsRequest) }
-            // Rises above the system keyboard (keyboard avoidance), so Save is always one tap away.
-            PrimaryButton(title: model.justSaved ? "Saved" : "Save", icon: model.justSaved ? "checkmark" : nil, action: save)
-                .disabled(!model.canSave(from: selectedAccount, to: toAccount, lending: lending) && !model.justSaved)
-                .allowsHitTesting(!model.justSaved)
-                .padding(.horizontal, Theme.gutter)
-                .padding(.vertical, 10)
-        }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { pageHeight = $0 })
+        form
         // Tapping empty space puts the system keyboard away, bringing the pad back.
         .background { Theme.canvas.ignoresSafeArea().onTapGesture(perform: dismissKeyboard) }
         // Everything has to fit above the keyboard: allow larger text, within reason.
@@ -86,7 +66,9 @@ struct TapView: View {
         .onChange(of: model.prediction) { _, p in autoSelect(p) }
     }
 
-    /// Everything above Save, with the free space at the bottom measured for the drawer.
+    private var canSave: Bool { model.canSave(from: selectedAccount, to: toAccount, lending: lending) }
+    private var recentNotes: [String] { model.recentNotes(categoryId: model.isTransfer ? Defaults.transferCategoryId : selected?.id) }
+
     private var form: some View {
         VStack(spacing: 0) {
             AmountHeader(model: model, showPad: dismissKeyboard, openInsights: openInsights).frame(height: 128)
@@ -100,45 +82,57 @@ struct TapView: View {
                 }
             }
             .padding(.top, 14)
-            DatePillsRow(model: model).padding(.top, 10)
             HStack(spacing: 10) {
+                DateMenu(model: model)
                 if !accounts.isEmpty {
-                    AccountMenu(accounts: accounts, accountId: $accountId, selected: selectedAccount, isTransfer: model.isTransfer)
-                }
-                Spacer(minLength: 0)
-                if model.kind == .expense && !lending {
-                    MeOthersToggle(forOthers: model.forOthers, set: model.setForOthers)
-                        .transition(.opacity)
+                    AccountPicker(accounts: accounts, accountId: $accountId, selected: selectedAccount, isTransfer: model.isTransfer)
                 }
             }
             .padding(.horizontal, Theme.gutter)
+            .padding(.top, 12)
+            HStack(spacing: 10) {
+                if model.kind == .expense && !lending {
+                    MeOthersToggle(forOthers: model.forOthers, set: model.setForOthers, expands: true)
+                        .frame(minHeight: 44)
+                        .transition(.opacity)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                NoteButton(note: model.note, action: openNote)
+                    .frame(maxWidth: model.note.isEmpty ? nil : 170)
+            }
+            .padding(.horizontal, Theme.gutter)
             .padding(.top, 6)
+            if let suggestion {
+                HStack {
+                    Spacer(minLength: 0)
+                    SuggestedCategoryChip(category: suggestion, action: acceptSuggestion)
+                }
+                .padding(.horizontal, Theme.gutter)
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
             if lending {
                 LentToField(personId: $model.lentTo, role: personRole ?? .lent)
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 8)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else if model.showsOthersAmount {
-                OthersAmountField(model: model, focused: $othersFocused)
-                    .padding(.top, 8)
+                SplitPanel(model: model)
+                    .padding(.top, 4)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            NoteRow(model: model, recentNotes: model.recentNotes(categoryId: model.isTransfer ? Defaults.transferCategoryId : selected?.id),
-                    suggestion: suggestion, acceptSuggestion: acceptSuggestion, focused: $noteFocused)
-                .padding(.top, 10)
-            if showsPad {
-                AmountPad(model: model, keyHeight: keyHeight)
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 4)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
             Spacer(minLength: 8)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { freeSpace = $0 })
+            // The pad claims the leftover height first, up to its tallest keys.
+            CalcPad(model: model, keyHeight: keyHeight, canSave: canSave, save: save)
+                .padding(.horizontal, Theme.gutter)
+                .padding(.bottom, 8)
+                .layoutPriority(1)
+        }
+        .sheet(isPresented: $editingNote) {
+            NoteCard(model: model, recentNotes: recentNotes, suggestion: suggestion, acceptSuggestion: acceptSuggestion)
         }
         .animation(.snappy(duration: 0.25), value: model.showsOthersAmount)
         .animation(.snappy(duration: 0.25), value: lending)
-        .animation(.snappy(duration: 0.25), value: showsPad)
-        .onChange(of: model.showsOthersAmount) { _, shown in if !shown { othersFocused = false } }
     }
 
     /// A chip tap: from now on guesses only suggest.
@@ -181,14 +175,19 @@ struct TapView: View {
         if let id = model.apply(p, categories: categories) { selectCategory(id) }
     }
 
+    /// Points the calculator pad back at the amount.
     private func dismissKeyboard() {
-        noteFocused = false
-        othersFocused = false
+        model.padTarget = nil
+    }
+
+    private func openNote() {
+        dismissKeyboard()
+        editingNote = true
     }
 
     private func openInsights() {
         dismissKeyboard()
-        insightsRequest += 1
+        router?.tab = .analytics
     }
 
 

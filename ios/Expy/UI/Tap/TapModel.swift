@@ -9,6 +9,8 @@ final class TapModel {
     enum DateMode { case today, yesterday, pick }
 
     var amount = ""
+    /// What was typed on the calculator pad ("250+120"); `amount` holds its total.
+    private(set) var expression = ""
     var dateMode = DateMode.today
     var pickedDay = Date.now
     var note = ""
@@ -16,8 +18,15 @@ final class TapModel {
     /// Me (false) or Others (true); resets to Me after every save. Going
     /// back to Me clears the amount for others.
     private(set) var forOthers = false {
-        didSet { if !forOthers { othersAmount = ""; personId = nil; extraShares = [] } }
+        didSet { if !forOthers { clearSplit() } }
     }
+    /// With Others: how the amount is shared (all theirs, equal, or typed).
+    var splitMode = SplitMode.all
+    /// Which share the calculator pad types into; nil = the amount itself.
+    /// 0 is `othersAmount`, 1… are `extraShares`.
+    var padTarget: Int? { didSet { freshShare = padTarget != nil } }
+    /// The picked share hasn't been typed in yet: the first key replaces it.
+    @ObservationIgnored var freshShare = false
     /// With Others: who the share is for (nil = others in general).
     var personId: String?
     /// With Lent money / Borrowed money: who you lent to or borrowed from (required).
@@ -80,7 +89,7 @@ final class TapModel {
 
     /// Debit / Credit / Transfer changed: only debits can be for others.
     func kindChanged() {
-        if kind != .expense { othersAmount = ""; personId = nil; extraShares = [] }
+        if kind != .expense { clearSplit() }
         updatePrediction()
     }
 
@@ -217,7 +226,40 @@ final class TapModel {
         Haptics.soft()
     }
 
+    /// A calculator pad key: digits, ".", "00", + − × ÷ or %. While a
+    /// share is picked, digits go into that share instead (no sums there).
+    func pressCalc(_ key: String) {
+        if let i = padTarget {
+            guard key.allSatisfy({ $0.isNumber || $0 == "." }) else { return }
+            let start = freshShare ? "" : shareText(i)
+            freshShare = false
+            setShare(i, key.reduce(start) { AmountInput.press($0, String($1)) })
+        } else {
+            setExpression(AmountCalc.press(expression, key))
+        }
+    }
+
+    func backspaceCalc() {
+        if let i = padTarget {
+            freshShare = false
+            setShare(i, String(shareText(i).dropLast()))
+        } else { setExpression(AmountCalc.backspace(expression)) }
+    }
+
+    func clearCalc() {
+        if let i = padTarget { setShare(i, "") } else { setExpression("") }
+    }
+
+    private func setExpression(_ e: String) {
+        expression = e
+        amount = AmountCalc.amount(e)
+        refillSplit()
+    }
+
     private func resetForm() {
+        expression = ""
+        splitMode = .all
+        padTarget = nil
         amount = ""
         note = ""
         kind = .expense
@@ -235,7 +277,7 @@ final class TapModel {
 
     /// Applies a URL prefill; returns the matched category id, if any.
     func apply(_ p: Prefill, categories: [ExpenseCategory]) -> String? {
-        if let a = p.amount, a > 0 { amount = AmountInput.trimmed(a) }
+        if let a = p.amount, a > 0 { setExpression(AmountInput.trimmed(a)) }
         if let k = p.kind { kind = k }
         if let n = p.note, !n.isEmpty { note = n }
         guard let c = p.category?.lowercased() else { return nil }
@@ -244,10 +286,11 @@ final class TapModel {
 
     #if DEBUG
     func applyDemoState() {
-        if let a = Demo.value("-demoAmount") { amount = a }
+        if let a = Demo.value("-demoAmount") { setExpression(a) }
         if Demo.has("-demoSaved") { justSaved = true }
         if Demo.has("-demoTransfer") { kind = .transfer }
         if Demo.has("-demoCredit") { kind = .credit }
+        if Demo.has("-demoOthers") { forOthers = true }
         if let n = Demo.value("-demoNote") {
             note = n
         }
