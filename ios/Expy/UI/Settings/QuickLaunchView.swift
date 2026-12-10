@@ -37,7 +37,7 @@ struct QuickLaunchView: View {
                     }
                 }
 
-                SettingsSection(title: "Back Tap") {
+                SettingsSection(title: "Back Tap", hint: "Log Transaction asks, like Home: debit or credit, amount (250+120 works), account, category, then Me or Others. Others asks who, one at a time, and All theirs, Split equally or Custom. Last, a note.") {
                     QuickLaunchCard {
                         QuickLaunchStep(number: 1, text: "Open Settings → Accessibility → Touch → Back Tap.")
                         QuickLaunchStep(number: 2, text: "Choose Double Tap, scroll to Shortcuts, pick Log Transaction.")

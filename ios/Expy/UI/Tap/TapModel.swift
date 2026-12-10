@@ -24,6 +24,8 @@ final class TapModel {
     var splitMode = SplitMode.all
     /// Which share the calculator pad types into; nil = the amount itself.
     /// 0 is `othersAmount`, 1… are `extraShares`.
+    /// My own share in a Custom split (what I keep), typed like the others.
+    var mineShare = ""
     var padTarget: Int? { didSet { freshShare = padTarget != nil } }
     /// The picked share hasn't been typed in yet: the first key replaces it.
     @ObservationIgnored var freshShare = false
@@ -250,6 +252,12 @@ final class TapModel {
         if let i = padTarget { setShare(i, "") } else { setExpression("") }
     }
 
+    /// Custom split: the shares set the amount, not the other way round.
+    func setAmountFromShares(_ text: String) {
+        expression = text
+        amount = text
+    }
+
     private func setExpression(_ e: String) {
         expression = e
         amount = AmountCalc.amount(e)
@@ -259,6 +267,7 @@ final class TapModel {
     private func resetForm() {
         expression = ""
         splitMode = .all
+        mineShare = ""
         padTarget = nil
         amount = ""
         note = ""

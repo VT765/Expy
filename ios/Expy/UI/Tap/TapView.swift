@@ -82,27 +82,25 @@ struct TapView: View {
                 }
             }
             .padding(.top, 14)
-            HStack(spacing: 10) {
+            // Date, account and note: three small pills on one line.
+            HStack(spacing: 8) {
                 DateMenu(model: model)
                 if !accounts.isEmpty {
                     AccountPicker(accounts: accounts, accountId: $accountId, selected: selectedAccount, isTransfer: model.isTransfer)
                 }
+                Spacer(minLength: 0)
+                NoteButton(note: model.note, action: openNote)
+                    .frame(maxWidth: model.note.isEmpty ? nil : 150)
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 12)
-            HStack(spacing: 10) {
-                if model.kind == .expense && !lending {
-                    MeOthersToggle(forOthers: model.forOthers, set: model.setForOthers, expands: true)
-                        .frame(minHeight: 44)
-                        .transition(.opacity)
-                } else {
-                    Spacer(minLength: 0)
-                }
-                NoteButton(note: model.note, action: openNote)
-                    .frame(maxWidth: model.note.isEmpty ? nil : 170)
+            if model.kind == .expense && !lending {
+                MeOthersToggle(forOthers: model.forOthers, set: model.setForOthers, expands: true)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 6)
+                    .transition(.opacity)
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 6)
             if let suggestion {
                 HStack {
                     Spacer(minLength: 0)

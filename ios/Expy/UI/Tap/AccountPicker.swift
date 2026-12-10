@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Which account the money moves through: HDFC | BOB | Cash as one
-/// segmented control when there are up to three, otherwise a menu.
+/// "HDFC ▾": which account the money moves through, as a menu that
+/// matches the date pill beside it.
 struct AccountPicker: View {
     let accounts: [Account]
     @Binding var accountId: String
@@ -9,15 +9,15 @@ struct AccountPicker: View {
     let isTransfer: Bool
 
     var body: some View {
-        if accounts.count <= 3 {
+        Menu {
             Picker(isTransfer ? "From account" : "Account", selection: selection) {
-                ForEach(accounts) { a in Text(a.name).tag(a.id) }
+                ForEach(accounts) { a in Label(a.name, systemImage: a.symbol).tag(a.id) }
             }
-            .pickerStyle(.segmented)
-            .frame(minHeight: 44)
-        } else {
-            AccountMenu(accounts: accounts, accountId: $accountId, selected: selected, isTransfer: isTransfer)
+        } label: {
+            DetailPill(title: isTransfer ? "From \(selected?.name ?? "account")" : selected?.name ?? "Account",
+                       systemImage: selected?.symbol ?? "banknote")
         }
+        .accessibilityLabel("\(isTransfer ? "From account" : "Account"): \(selected?.name ?? "none")")
     }
 
     /// Shows the account actually in use, even before one was ever picked.

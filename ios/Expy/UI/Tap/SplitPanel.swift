@@ -9,8 +9,8 @@ import SwiftUI
 ///
 /// Tap people to add them (none picked means others in general). All
 /// theirs gives them the whole amount; Split equally includes me; Custom
-/// shows each share as a chip that the calculator pad types into, so the
-/// system keyboard never covers the pad.
+/// shows each share as a chip, mine first, that the calculator pad types
+/// into (the amount becomes their sum), so the keyboard never covers the pad.
 struct SplitPanel: View {
     @Bindable var model: TapModel
     @Query(filter: #Predicate<Person> { $0.deletedAt == nil }, sort: \Person.order) private var people: [Person]
@@ -61,7 +61,6 @@ struct SplitPanel: View {
                                     model.editShare(row.index)
                                 }
                             }
-                            Text("Me \(Fmt.money(mine))").font(.app(13, .medium)).foregroundStyle(Theme.sub).monospacedDigit()
                         }
                         .padding(.horizontal, Theme.gutter)
                     }
@@ -98,12 +97,11 @@ struct SplitPanel: View {
     /// Each share's chip, built in one pass so no row reads past the end
     /// of a split that has just shrunk (say, reset after saving).
     private var shareRows: [(index: Int, name: String, text: String)] {
-        picked.enumerated().map { (index: $0.offset, name: name($0.element), text: model.shareText($0.offset)) }
+        [(index: -1, name: "Me", text: model.mineShare)]
+            + picked.enumerated().map { (index: $0.offset, name: name($0.element), text: model.shareText($0.offset)) }
     }
 
     private func name(_ id: String?) -> String { id.flatMap { id in people.first { $0.id == id }?.name } ?? "Others" }
-
-    private var mine: Double { OthersSplit.split(total: model.value, shares: shareValues).mine }
 
     /// "Me ₹124 · Vansh ₹123 · Rahil ₹123", or who gets all of it.
     private var summary: String {
