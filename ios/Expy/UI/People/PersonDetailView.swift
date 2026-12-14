@@ -14,6 +14,7 @@ struct PersonDetailView: View {
     @State private var newName = ""
     @State private var confirmingDelete = false
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(Companies.key) private var companyRaw = ""
 
     private var person: Person? { people.first { $0.id == personId } }
 
@@ -86,6 +87,12 @@ struct PersonDetailView: View {
                     Button("Rename", systemImage: "pencil") {
                         newName = name
                         renaming = true
+                    }
+                    // A company (an employer that pays you back) shows under Companies in Analytics.
+                    Button(Companies.ids(companyRaw).contains(personId) ? "Not a company" : "Mark as company",
+                           systemImage: "building.2") {
+                        Haptics.selection()
+                        companyRaw = Companies.toggling(personId, in: companyRaw)
                     }
                     Button("Delete person", systemImage: "trash", role: .destructive) { confirmingDelete = true }
                 }

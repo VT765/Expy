@@ -1,32 +1,35 @@
 import SwiftData
 import SwiftUI
 
-/// Week / Month / Year / Custom with ‹ › navigation, then the headline
-/// (spent, change vs the previous period, budget), spending over time by
-/// day / week / month, where it went, the trend, the detail and balances.
-/// (Excel and CSV export live in Settings → Data.) Switching period or grouping animates the figures and charts.
+/// One scrolling page in the order that matters most:
+/// 1. Balances of every account, right now.
+/// 2. Companies: spent for each, paid back, still owed to you.
+/// 3. People: owed to you (green) and you owe (red), person by person.
+/// 4. My daily spending (personal only) for the month.
+/// 5. Spent on others this month, per person.
+/// 6. Where my own money went, by category.
+/// ‹ Month › changes 4–6; 1–3 are always as of now.
 struct AnalyticsView: View {
     @Query(filter: #Predicate<Entry> { $0.deletedAt == nil }) private var entries: [Entry]
     @Query private var allCategories: [ExpenseCategory]
     @Query(filter: #Predicate<Budget> { $0.deletedAt == nil }) private var budgets: [Budget]
     @Query private var settingsList: [AppSettings]
     @Query(filter: #Predicate<Account> { $0.deletedAt == nil }, sort: \Account.order) private var accounts: [Account]
+    @Query(filter: #Predicate<Person> { $0.deletedAt == nil }, sort: \Person.order) private var people: [Person]
+    @AppStorage(Companies.key) private var companyRaw = ""
     @Environment(\.appRouter) private var router
 
     @State private var model = AnalyticsModel()
-    @State private var kind: PeriodKind = .month
     @State private var offset = 0
-    @State private var customFrom = Calendar.current.date(byAdding: .day, value: -29, to: .now) ?? .now
-    @State private var customTo = Date.now
-    @State private var selectedBar: Date?
-    /// "Spending over time" grouping; nil = the period's default.
-    @State private var granularity: ChartGranularity?
+    @State private var showing: PersonRoute?
+    @State private var addingCompany = false
+    @State private var companyName = ""
 
     private var categories: [String: ExpenseCategory] { Dictionary(allCategories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
 
     private var key: AnalyticsModel.Key {
-        AnalyticsModel.Key(kind: kind, offset: offset, from: customFrom, to: customTo, cycleDay: settingsList.first?.cycleStartDay ?? 1,
-                           granularity: granularity,
+        AnalyticsModel.Key(kind: .month, offset: offset, from: .now, to: .now, cycleDay: settingsList.first?.cycleStartDay ?? 1,
+                           granularity: .day,
                            entryCount: entries.count, entryStamp: entries.map(\.updatedAt).max() ?? .distantPast,
                            budgetStamp: budgets.map(\.updatedAt).max() ?? .distantPast,
                            accountStamp: accounts.map(\.updatedAt).max() ?? .distantPast)
@@ -34,76 +37,99 @@ struct AnalyticsView: View {
 
     var body: some View {
         let snap = model.snapshot(entries: entries, budgets: budgets, accounts: accounts, key: key)
-        let cats = categories
+        let companyIds = Companies.ids(companyRaw)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Analytics").font(.tTitle).frame(maxWidth: .infinity).frame(height: 56).accessibilityAddTraits(.isHeader)
-                ScrollView(.horizontal) {
-                    Pills(options: [(PeriodKind.week, "Week"), (.month, "Month"), (.year, "Year"), (.custom, "Custom")], selection: $kind)
-                }
-                .scrollIndicators(.hidden)
-                PeriodSelector(kind: kind, label: snap.range.label, offset: $offset, from: $customFrom, to: $customTo,
-                               onChange: clearSelection)
-                    .padding(.top, 12)
-                // An empty past period needs no budget meter: nothing was spent against it.
-                SpendingHero(stats: snap.stats, previous: snap.previous,
-                             budget: snap.stats.count == 0 && snap.periodBudget?.elapsed == nil ? nil : snap.periodBudget, kind: kind,
-                             setBudget: kind == .month && offset == 0 ? openSettings : nil)
-                    .padding(.top, 16)
-                if snap.stats.count == 0 {
-                    EmptyPeriodCard(rangeLabel: snap.range.label, isCurrent: offset == 0 && kind != .custom,
-                                    showPrevious: kind == .custom ? nil : showPrevious)
-                } else {
-                    PeriodDetails(snap: snap, categories: cats, kind: kind, granularity: $granularity,
-                                  selectedBar: $selectedBar) { id, who in
-                        router?.showHistory(HistoryRequest(categoryId: id, forWhom: who, kind: kind, offset: offset, period: snap.range))
-                    }
-                }
+                header(snap.range.label)
                 if !accounts.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SectionLabel(text: "Balances today").accessibilityAddTraits(.isHeader)
-                        AccountBalancesStrip(accounts: accounts, balances: snap.balances)
+                    BalancesSection(accounts: accounts, balances: snap.balances)
+                }
+                CompaniesSection(lines: MoneyLines.companies(entries, people: people, companyIds: companyIds),
+                                 open: open, add: startAddingCompany)
+                PeopleOwedSection(lines: MoneyLines.owed(entries, people: people, companyIds: companyIds), open: open)
+                DailySpendingSection(stats: snap.stats, today: offset == 0 ? todaySpent : nil)
+                OthersSpendingSection(lines: MoneyLines.spentOnOthers(entries, range: snap.range, people: people, companyIds: companyIds),
+                                      open: open)
+                AnalyticsCard(title: "By category", caption: "my share") {
+                    if snap.stats.categories.isEmpty {
+                        Text("Nothing spent this month yet.").font(.app(14)).foregroundStyle(Theme.sub)
+                    } else {
+                        CategoryBreakdownList(totals: snap.stats.categories, previous: snap.previous.categories,
+                                              categories: categories, open: openCategory)
                     }
-                    .padding(.top, 28)
                 }
             }
-            // Period and grouping changes roll the numbers and grow the bars into place.
             .animation(.smooth(duration: 0.35), value: snap.range.start)
-            .animation(.smooth(duration: 0.35), value: snap.range.end)
             .padding(.horizontal, Theme.gutter)
             .padding(.bottom, 32)
         }
         .scrollContentBackground(.visible)
         .background(Theme.canvas)
-        .onChange(of: kind) { _, _ in kindChanged() }
-        #if DEBUG
-        .defaultScrollAnchor(UnitPoint(x: 0.5, y: Demo.value("-demoAnchor").flatMap(Double.init) ?? (Demo.value("-demoAnchor") == "mid" ? 0.55 : 0)))
-        .onAppear { applyDemoState(snap) }
-        #endif
+        .sheet(item: $showing) { route in
+            NavigationStack {
+                PersonDetailView(personId: route.personId)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { showing = nil }.tint(Theme.ink)
+                        }
+                    }
+            }
+        }
+        .alert("Add company", isPresented: $addingCompany) {
+            TextField("Name, e.g. Valtora", text: $companyName).textInputAutocapitalization(.words)
+            Button("Cancel", role: .cancel) {}
+            Button("Add", action: addCompany)
+        } message: {
+            Text("When you pay for work, log it under Others and pick the company. Their payment settles it.")
+        }
     }
 
-    private func clearSelection() {
-        selectedBar = nil
+    /// "Analytics" with ‹ December › beside it.
+    private func header(_ label: String) -> some View {
+        HStack {
+            Text("Analytics").font(.app(30, .bold)).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            HStack(spacing: 2) {
+                PeriodNavButton(title: "Previous month", icon: "chevron.left") { step(-1) }
+                Text(label).font(.app(14, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                PeriodNavButton(title: "Next month", icon: "chevron.right") { step(1) }
+                    .disabled(offset >= 0)
+            }
+            .background(Capsule().fill(Theme.card))
+        }
+        .padding(.top, 12)
     }
 
-    private func kindChanged() {
-        offset = 0
-        granularity = nil
-        clearSelection()
+    /// My own spending today.
+    private var todaySpent: Double {
+        let start = Calendar.current.startOfDay(for: .now)
+        return Money.rupees(entries.filter { $0.isMySpending && $0.date >= start }.reduce(0) { $0 + $1.amountPaise })
     }
 
-    private func showPrevious() {
+    private func step(_ by: Int) {
+        offset = min(0, offset + by)
+    }
+
+    private func open(_ personId: String) {
         Haptics.selection()
-        clearSelection()
-        offset -= 1
+        showing = PersonRoute(personId: personId)
     }
 
-    private func openSettings() { router?.showSettings() }
-
-    #if DEBUG
-    private func applyDemoState(_ snap: AnalyticsModel.Snapshot) {
-        guard Demo.has("-demoSelect") else { return }
-        selectedBar = Calendar.current.date(byAdding: .day, value: -1, to: .now)
+    private func openCategory(_ id: String) {
+        router?.showHistory(HistoryRequest(categoryId: id, forWhom: .me, kind: .month, offset: offset,
+                                           period: model.snapshot(entries: entries, budgets: budgets, accounts: accounts, key: key).range))
     }
-    #endif
+
+    private func startAddingCompany() {
+        companyName = ""
+        addingCompany = true
+    }
+
+    private func addCompany() {
+        let n = companyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        let p = DataStore.shared.addPerson(name: n)
+        if !Companies.ids(companyRaw).contains(p.id) { companyRaw = Companies.toggling(p.id, in: companyRaw) }
+        Haptics.success()
+    }
 }
