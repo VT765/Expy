@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Mid-size card with an entry's details: icon, amount, what, where, when,
 /// note. A split shows its total and everyone's share; editing or deleting
-/// it covers every part. Edit or delete from here, or swipe the row (right edits,
-/// left deletes).
+/// it covers every part. Edit or delete from here, or swipe the row to show its
+/// Edit and Delete buttons.
 struct EntryDetailCard: View {
     let entry: Entry
     let edit: () -> Void
@@ -12,6 +12,7 @@ struct EntryDetailCard: View {
     @Query private var categories: [ExpenseCategory]
     @Query private var accounts: [Account]
     @Query private var people: [Person]
+    @State private var confirmingDelete = false
 
     /// Every part of a split (mine first), or just this entry.
     private var parts: [Entry] { DataStore.shared.splitParts(of: entry) }
@@ -67,7 +68,7 @@ struct EntryDetailCard: View {
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
             HStack(spacing: 10) {
-                PrimaryButton(title: "Delete", role: .destructive, icon: "trash", action: delete)
+                PrimaryButton(title: "Delete", role: .destructive, icon: "trash") { confirmingDelete = true }
                 PrimaryButton(title: "Edit", role: .secondary, icon: "pencil", action: edit)
             }
         }
@@ -77,6 +78,12 @@ struct EntryDetailCard: View {
         .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Theme.well, lineWidth: 1))
         .shadow(color: Theme.shadow.opacity(0.4), radius: 30, y: 12)
         .padding(.horizontal, 20)
+        .confirmationDialog("Delete \(Fmt.money(total))?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button(parts.count > 1 ? "Delete Whole Split" : "Delete Entry", role: .destructive, action: delete)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(parts.count > 1 ? "All \(parts.count) parts of the split go. You can undo right after." : "You can undo right after.")
+        }
     }
 
     private var typeText: String {

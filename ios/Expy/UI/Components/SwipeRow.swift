@@ -1,47 +1,49 @@
 import SwiftUI
 
-/// A transaction row you can swipe: right reveals Edit, left reveals Delete,
-/// and letting go past halfway runs it. Built as a small horizontal paging
-/// scroll view, so iOS gives it the swipe before the page strip around it
-/// (the innermost horizontal scroll wins, like the chip rows) and vertical
-/// list scrolling is unaffected.
+/// A transaction row you can swipe: right reveals an Edit button, left a
+/// Delete button. A swipe only ever reveals a button; nothing runs until you
+/// tap it, so a long or fast swipe (say, one meant to change tab) can't edit
+/// or delete by mistake. Tapping the row while a button shows slides it back.
+/// Built as a small horizontal scroll view, so iOS gives it the swipe before
+/// the page strip around it, and vertical list scrolling is unaffected.
 struct SwipeRow<Content: View>: View {
     let edit: () -> Void
     let delete: () -> Void
     @ViewBuilder var content: Content
-    @State private var slot: RowSlot? = .content
+    @State private var isOpen = false
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
-                SwipeRowAction(title: "Edit", icon: "pencil", tint: Theme.raised, alignment: .leading)
-                    .containerRelativeFrame(.horizontal)
-                    .id(RowSlot.edit)
+                SwipeRowAction(title: "Edit", icon: "pencil", tint: Theme.raised) { run(edit, proxy) }
                 content
                     .containerRelativeFrame(.horizontal)
-                    .id(RowSlot.content)
-                SwipeRowAction(title: "Delete", icon: "trash", tint: Theme.danger, alignment: .trailing)
-                    .containerRelativeFrame(.horizontal)
-                    .id(RowSlot.delete)
+                    .id(Self.contentId)
+                    .overlay {
+                        if isOpen { Color.clear.contentShape(.rect).onTapGesture { close(proxy) } }
+                    }
+                SwipeRowAction(title: "Delete", icon: "trash", tint: Theme.danger) { run(delete, proxy) }
             }
-            .scrollTargetLayout()
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $slot)
+        .scrollTargetBehavior(SwipeRevealSnap())
         .defaultScrollAnchor(.center)
         .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
         .fixedSize(horizontal: false, vertical: true)
-        .modifier(RowSwipeSettled(slot: slot, settled: settled))
+        .modifier(SwipeOpenWatcher(isOpen: $isOpen))
+        }
         .accessibilityAction(named: "Edit", edit)
         .accessibilityAction(named: "Delete", delete)
     }
 
-    /// Ran past halfway onto an action: run it and slide the row back.
-    private func settled() {
-        guard let slot, slot != .content else { return }
-        Haptics.selection()
-        if slot == .edit { edit() } else { delete() }
-        withAnimation(.snappy) { self.slot = .content }
+    private static var contentId: String { "content" }
+
+    private func close(_ proxy: ScrollViewProxy) {
+        withAnimation(.snappy) { proxy.scrollTo(Self.contentId, anchor: .center) }
+    }
+
+    private func run(_ action: () -> Void, _ proxy: ScrollViewProxy) {
+        close(proxy)
+        action()
     }
 }

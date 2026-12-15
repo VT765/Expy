@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// A History row: tap for the detail card, swipe right to edit, swipe left
-/// to delete (with Undo), long-press for more. A horizontal swipe that starts
-/// on a row belongs to the row; elsewhere it changes page.
+/// A History row: tap for the detail card; swipe to show Edit and Delete
+/// buttons, or long-press for more. Swipes only reveal buttons, and deleting
+/// always asks first in a system confirmation, so a stray swipe can't remove
+/// an entry; Undo still follows. A horizontal swipe that starts on a
+/// row belongs to the row; elsewhere it changes page.
 struct HistoryListRow: View {
     let entry: Entry
     let category: ExpenseCategory?
@@ -17,9 +19,10 @@ struct HistoryListRow: View {
     let byCategory: Bool
     @Environment(\.entryCards) private var entryCards
     @State private var makingRecurring = false
+    @State private var confirmingDelete = false
 
     var body: some View {
-        SwipeRow(edit: edit, delete: delete) {
+        SwipeRow(edit: edit, delete: askToDelete) {
             HistoryRow(entry: entry, category: category, accountName: accountName, toAccountName: toAccountName, byCategory: byCategory,
                        personName: personName, split: split, open: showDetails)
                 .padding(.horizontal, Theme.gutter)
@@ -46,7 +49,13 @@ struct HistoryListRow: View {
                     }
                 }
                 Divider()
-                Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+                Button("Delete", systemImage: "trash", role: .destructive, action: askToDelete)
+            }
+            .confirmationDialog(deleteTitle, isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button(partners.isEmpty ? "Delete Entry" : "Delete Whole Split", role: .destructive, action: delete)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(deleteMessage)
             }
             .sheet(isPresented: $makingRecurring) { RecurringRuleEditor(target: .new(template: entry)) }
     }
@@ -72,6 +81,24 @@ struct HistoryListRow: View {
         Haptics.success()
         ToastCenter.shared.show("Logged again · \(Fmt.money(copies.map(\.amount).reduce(0, +)))",
                                 action: ("Undo", { DataStore.shared.deleteEntries(copies) }))
+    }
+
+    private func askToDelete() {
+        Haptics.selection()
+        confirmingDelete = true
+    }
+
+    /// "Delete ₹450 · Food?"
+    private var deleteTitle: String {
+        let total = parts.reduce(0) { $0 + $1.amount }
+        return "Delete \(Fmt.money(total)) · \(category?.name ?? "entry")?"
+    }
+
+    private var deleteMessage: String {
+        let when = entry.date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        let note = entry.note.isEmpty ? "" : "“\(entry.note)”, "
+        return partners.isEmpty ? "\(note)\(when). You can undo right after."
+            : "\(note)\(when). All \(parts.count) parts of the split go. You can undo right after."
     }
 
     private func delete() {

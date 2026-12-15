@@ -57,7 +57,7 @@ struct HistoryRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
-        .accessibilityHint("Shows details. Swipe right to edit, left to delete.")
+        .accessibilityHint("Shows details. Swipe to show Edit and Delete.")
     }
 
     private var total: Double { split.isEmpty ? entry.amount : split.reduce(0) { $0 + $1.amount } }

@@ -30,6 +30,7 @@ struct EditEntryCard: View {
     @State private var note = ""
     @State private var accountId: String?
     @State private var toAccountId: String?
+    @State private var confirmingDelete = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -104,7 +105,14 @@ struct EditEntryCard: View {
             }
             .scrollDismissesKeyboard(.interactively)
             HStack(spacing: 12) {
-                PrimaryButton(title: "Delete", role: .destructive, action: delete).frame(width: 120)
+                PrimaryButton(title: "Delete", role: .destructive) { confirmingDelete = true }.frame(width: 120)
+                    .confirmationDialog(parts.count > 1 ? "Delete the whole split?" : "Delete this entry?",
+                                        isPresented: $confirmingDelete, titleVisibility: .visible) {
+                        Button(parts.count > 1 ? "Delete Whole Split" : "Delete Entry", role: .destructive, action: delete)
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("You can undo right after.")
+                    }
                 PrimaryButton(title: "Save", action: save)
             }
             .padding(.horizontal, Theme.gutter).padding(.vertical, 12)

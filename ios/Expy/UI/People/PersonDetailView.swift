@@ -13,6 +13,9 @@ struct PersonDetailView: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmingDelete = false
+    /// An entry in the history waiting for its delete to be confirmed.
+    @State private var deleting: Entry?
+    @State private var confirmingEntryDelete = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Companies.key) private var companyRaw = ""
 
@@ -63,7 +66,10 @@ struct PersonDetailView: View {
                             ForEach(history) { e in
                                 PersonHistoryRow(entry: e, categoryName: names[e.categoryId])
                                     .contextMenu {
-                                        Button("Delete", systemImage: "trash", role: .destructive) { delete(e) }
+                                        Button("Delete", systemImage: "trash", role: .destructive) {
+                                            deleting = e
+                                            confirmingEntryDelete = true
+                                        }
                                     }
                                 if e.id != history.last?.id {
                                     Rectangle().fill(Theme.well).frame(height: 0.5).padding(.leading, 56)
@@ -109,6 +115,13 @@ struct PersonDetailView: View {
                 let n = newName.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let person, !n.isEmpty { DataStore.shared.renamePerson(person, to: n) }
             }
+        }
+        .confirmationDialog("Delete \(Fmt.money(deleting?.amount ?? 0))?", isPresented: $confirmingEntryDelete,
+                            titleVisibility: .visible, presenting: deleting) { e in
+            Button("Delete Entry", role: .destructive) { delete(e) }
+            Button("Cancel", role: .cancel) {}
+        } message: { e in
+            Text(e.note.isEmpty ? e.date.formatted(.dateTime.day().month(.abbreviated)) : e.note)
         }
         .confirmationDialog("Delete \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {

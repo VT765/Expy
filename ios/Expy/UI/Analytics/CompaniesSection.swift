@@ -1,29 +1,21 @@
 import SwiftUI
 
 /// 2 · Each company: spent for it, paid back, and what it still owes you
-/// (green), with a bar for how much has come back. "+ Add company" adds
-/// one; a person can also be marked as a company on their page.
+/// (green), with a bar for how much has come back. A company is a person
+/// marked "Company" on their page.
 struct CompaniesSection: View {
     let lines: [MoneyLines.Company]
     let open: (String) -> Void
-    let add: () -> Void
 
     var body: some View {
         AnalyticsCard(title: "Companies", caption: "to be paid back", padded: false) {
             ForEach(lines) { c in
                 Button { open(c.id) } label: { row(c) }
                     .buttonStyle(RowPressStyle())
-                Rectangle().fill(Theme.well).frame(height: 0.5).padding(.leading, 64)
+                if c.id != lines.last?.id {
+                    Rectangle().fill(Theme.well).frame(height: 0.5).padding(.leading, 64)
+                }
             }
-            Button(action: add) {
-                Label(lines.isEmpty ? "Add a company you spend for" : "Add company", systemImage: "plus")
-                    .font(.app(15, .medium))
-                    .foregroundStyle(Theme.sub)
-                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(RowPressStyle())
         }
     }
 

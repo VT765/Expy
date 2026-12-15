@@ -1,20 +1,26 @@
 import SwiftUI
 
-/// The Edit / Delete panel revealed behind a swiped row; its label sits at
-/// the edge the row slides away from.
+/// An Edit / Delete button revealed beside a swiped row. Hidden from
+/// VoiceOver: the row offers the same actions as accessibility actions.
 struct SwipeRowAction: View {
     let title: String
     let icon: String
     let tint: Color
-    let alignment: HorizontalAlignment
+    let action: () -> Void
 
     var body: some View {
-        Label(title, systemImage: icon)
-            .font(.app(14, .semibold))
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.app(18, .semibold))
+                Text(title).font(.app(13, .semibold))
+            }
             .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment == .leading ? .trailing : .leading)
+            .frame(width: SwipeRevealSnap.button)
+            .frame(maxHeight: .infinity)
             .background(tint)
-            .accessibilityHidden(true)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
     }
 }

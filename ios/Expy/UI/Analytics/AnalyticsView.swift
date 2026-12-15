@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One scrolling page in the order that matters most:
 /// 1. Balances of every account, right now.
-/// 2. Companies: spent for each, paid back, still owed to you.
+/// 2. Companies (people marked as a company): spent, paid back, still owed. Hidden when there are none.
 /// 3. People: owed to you (green) and you owe (red), person by person.
 /// 4. My daily spending (personal only) for the month.
 /// 5. Spent on others this month, per person.
@@ -22,8 +22,6 @@ struct AnalyticsView: View {
     @State private var model = AnalyticsModel()
     @State private var offset = 0
     @State private var showing: PersonRoute?
-    @State private var addingCompany = false
-    @State private var companyName = ""
 
     private var categories: [String: ExpenseCategory] { Dictionary(allCategories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
 
@@ -44,8 +42,10 @@ struct AnalyticsView: View {
                 if !accounts.isEmpty {
                     BalancesSection(accounts: accounts, balances: snap.balances)
                 }
-                CompaniesSection(lines: MoneyLines.companies(entries, people: people, companyIds: companyIds),
-                                 open: open, add: startAddingCompany)
+                let companies = MoneyLines.companies(entries, people: people, companyIds: companyIds)
+                if !companies.isEmpty {
+                    CompaniesSection(lines: companies, open: open)
+                }
                 PeopleOwedSection(lines: MoneyLines.owed(entries, people: people, companyIds: companyIds), open: open)
                 DailySpendingSection(stats: snap.stats, today: offset == 0 ? todaySpent : nil)
                 OthersSpendingSection(lines: MoneyLines.spentOnOthers(entries, range: snap.range, people: people, companyIds: companyIds),
@@ -74,13 +74,6 @@ struct AnalyticsView: View {
                         }
                     }
             }
-        }
-        .alert("Add company", isPresented: $addingCompany) {
-            TextField("Name, e.g. Valtora", text: $companyName).textInputAutocapitalization(.words)
-            Button("Cancel", role: .cancel) {}
-            Button("Add", action: addCompany)
-        } message: {
-            Text("When you pay for work, log it under Others and pick the company. Their payment settles it.")
         }
     }
 
@@ -118,18 +111,5 @@ struct AnalyticsView: View {
     private func openCategory(_ id: String) {
         router?.showHistory(HistoryRequest(categoryId: id, forWhom: .me, kind: .month, offset: offset,
                                            period: model.snapshot(entries: entries, budgets: budgets, accounts: accounts, key: key).range))
-    }
-
-    private func startAddingCompany() {
-        companyName = ""
-        addingCompany = true
-    }
-
-    private func addCompany() {
-        let n = companyName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !n.isEmpty else { return }
-        let p = DataStore.shared.addPerson(name: n)
-        if !Companies.ids(companyRaw).contains(p.id) { companyRaw = Companies.toggling(p.id, in: companyRaw) }
-        Haptics.success()
     }
 }
