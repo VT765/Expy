@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Expenses" title with search (left) and the filters dropdown (right).
+/// "History" title, with search and the filters dropdown on the right.
 struct HistoryHeader: View {
     @Binding var searching: Bool
     @Binding var filters: HistoryFilters
@@ -11,21 +11,20 @@ struct HistoryHeader: View {
     let endSearch: () -> Void
 
     var body: some View {
-        ZStack {
-            Text("Expenses").font(.tTitle).accessibilityAddTraits(.isHeader)
-            HStack {
-                Button(searching ? "Close search" : "Search", systemImage: searching ? "xmark" : "magnifyingglass", action: toggleSearch)
-                    .labelStyle(.iconOnly)
-                    .font(.app(20, .medium))
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 44, height: 44)
-                Spacer()
-                HistoryFilterMenu(filters: $filters, grouping: $grouping, accounts: accounts, categories: categories, showMore: showFilters)
-            }
-            .foregroundStyle(Theme.ink)
+        HStack(spacing: 0) {
+            Text("History").font(.app(30, .bold)).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Button(searching ? "Close search" : "Search", systemImage: searching ? "xmark" : "magnifyingglass", action: toggleSearch)
+                .labelStyle(.iconOnly)
+                .font(.app(20, .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+            HistoryFilterMenu(filters: $filters, grouping: $grouping, accounts: accounts, categories: categories, showMore: showFilters)
         }
-        .padding(.horizontal, Theme.gutter - 8)
-        .frame(height: 56)
+        .foregroundStyle(Theme.ink)
+        .padding(.leading, Theme.gutter)
+        .padding(.trailing, Theme.gutter - 8)
+        .padding(.top, 12)
     }
 
     private func toggleSearch() {

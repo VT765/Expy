@@ -39,6 +39,7 @@ final class BudgetAlerts {
             defaults.set(Array(sent.union(Self.thresholds.filter { $0 <= threshold })), forKey: key)
             let message = Self.message(line: line, name: line.categoryId.flatMap { names[$0] }, threshold: threshold, daysLeft: lines.daysLeft)
             Notifier.post(id: "\(key).\(threshold)", title: message.title, body: message.body)
+            NoticeLog.shared.add(.budget, title: message.title, body: message.body)
         }
     }
 

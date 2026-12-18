@@ -24,8 +24,6 @@ struct HistoryView: View {
     @State private var filters = HistoryFilters()
     @State private var showFilters = false
     @State private var searching = false
-    @State private var inbox = ReviewInbox.shared
-    @State private var reviewing = false
 
     private var categoryById: [String: ExpenseCategory] { Dictionary(allCategories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
     private var accountNames: [String: String] { Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }) }
@@ -60,10 +58,6 @@ struct HistoryView: View {
                                offset: $offset, from: .constant(.now), to: .constant(.now), onChange: {})
                     .padding(.horizontal, Theme.gutter).padding(.top, 8)
                     .transition(.opacity)
-            }
-            if inbox.count > 0 {
-                ReviewBanner(count: inbox.count, action: openReview)
-                    .padding(.horizontal, Theme.gutter).padding(.top, 12)
             }
             HistorySummaryCard(spent: res.spent, received: res.received, othersSpent: res.othersSpent)
                 .padding(.horizontal, Theme.gutter).padding(.top, 12)
@@ -110,8 +104,6 @@ struct HistoryView: View {
         .animation(.easeOut(duration: 0.2), value: grouping)
         .animation(.easeOut(duration: 0.2), value: range)
         .sheet(isPresented: $showFilters) { FilterSheet(filters: $filters) }
-        .sheet(isPresented: $reviewing) { ReviewInboxView() }
-        .onReceive(NotificationCenter.default.publisher(for: .openReviewInbox)) { _ in openReview() }
         #if DEBUG
         .onAppear(perform: applyDemoState)
         #endif
@@ -130,7 +122,6 @@ struct HistoryView: View {
         }
     }
 
-    private func openReview() { reviewing = true }
     private func openFilters() { showFilters = true }
 
     private func endSearch() { filters.query = "" }

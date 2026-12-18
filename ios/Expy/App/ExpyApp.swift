@@ -32,7 +32,7 @@ struct ExpyApp: App {
     /// when it has values); expy://settings opens Settings. Widgets use both.
     private func open(_ url: URL) {
         if url.host() == "settings" {
-            NotificationCenter.default.post(name: .showTab, object: AppTab.settings)
+            NotificationCenter.default.post(name: .openSettings, object: nil)
             return
         }
         if url.host() == "add" { NotificationCenter.default.post(name: .showTab, object: AppTab.tap) }

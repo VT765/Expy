@@ -63,8 +63,8 @@ enum Theme {
     static let splashBackground = Color(light: "#1F5FDB", dark: "#0B0F18")
     /// The "E" and the wordmark on the splash (white on both; 5.6:1 on the blue).
     static let splashMark = Color(light: "#FFFFFF", dark: "#FFFFFF")
-    /// The underline under the "E": black on blue, blue on black, like the icon.
-    static let splashLine = Color(light: "#0B1220", dark: "#1F5FDB")
+    /// The coin on the "E"'s middle bar: mint green, like the icon.
+    static let splashCoin = Color(light: "#5FD38D", dark: "#5FD38D")
 
     // MARK: Metrics
 

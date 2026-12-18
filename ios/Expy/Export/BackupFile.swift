@@ -16,4 +16,7 @@ struct BackupFile: Codable {
     var recurring: [RecurringRuleDTO]? = nil
     /// Missing in backups made before people existed.
     var people: [PersonDTO]? = nil
+    /// Missing in backups made before split groups existed.
+    var groups: [GroupDTO]? = nil
+    var groupBills: [GroupBillDTO]? = nil
 }

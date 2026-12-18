@@ -1,17 +1,17 @@
 import SwiftUI
 
-/// Tabs (History · Tap · Analytics · Settings) in the system tab bar, each
+/// Tabs (History · Home · Insights · Profile) in the system tab bar, each
 /// swipeable to its neighbours, behind the lock screen, plus the toast
 /// overlay, haptics player and app-switcher privacy cover.
 struct RootView: View {
     @State private var lock = LockManager.shared
     @State private var haptics = HapticFeedback.shared
     @State private var router = AppRouter()
-    @State private var inbox = ReviewInbox.shared
     @State private var entryCards = EntryCardPresenter()
     /// Cold launch only; UI tests and debug screenshots pass -noSplash.
     @State private var showSplash = !ProcessInfo.processInfo.arguments.contains("-noSplash") && DebugScreen.requested == nil
     @Environment(\.scenePhase) private var phase
+    @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
 
     var body: some View {
         ZStack {
@@ -21,18 +21,18 @@ struct RootView: View {
                 TabView(selection: $router.tab) {
                     HistoryView().pageSwipe(.history)
                         .tabItem { Label(AppTab.history.title, systemImage: AppTab.history.icon) }.tag(AppTab.history)
-                        .badge(inbox.count)
                     TapView().pageSwipe(.tap)
                         .tabItem { Label(AppTab.tap.title, systemImage: AppTab.tap.icon) }.tag(AppTab.tap)
-                    AnalyticsView().pageSwipe(.analytics)
-                        .tabItem { Label(AppTab.analytics.title, systemImage: AppTab.analytics.icon) }.tag(AppTab.analytics)
-                    SettingsView().pageSwipe(.settings)
-                        .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.icon) }.tag(AppTab.settings)
+                    AnalyticsView().pageSwipe(.insights)
+                        .tabItem { Label(AppTab.insights.title, systemImage: AppTab.insights.icon) }.tag(AppTab.insights)
+                    ProfileView(router: router).pageSwipe(.profile)
+                        .tabItem { Label(AppTab.profile.title, systemImage: AppTab.profile.icon) }.tag(AppTab.profile)
                 }
                 .environment(\.appRouter, router)
                 .environment(\.entryCards, entryCards)
                 .onChange(of: router.tab) { Haptics.selection() }
-                .onReceive(NotificationCenter.default.publisher(for: .openReviewInbox)) { _ in router.tab = .history }
+                .onReceive(NotificationCenter.default.publisher(for: .openReviewInbox)) { _ in router.showNotifications() }
+                .sheet(isPresented: $router.showingNotifications) { NotificationsView() }
             }
             // Entry cards float over everything, tab bar included, on a blurred backdrop.
             if !lock.isLocked { EntryCardOverlay(presenter: entryCards) }
@@ -55,6 +55,8 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .showTab)) { n in
             if let tab = n.object as? AppTab { router.tab = tab }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { _ in router.showSettings() }
+        .preferredColorScheme(Appearance(rawValue: appearance)?.scheme)
         #if DEBUG
         .onAppear(perform: openDemoCard)
         #endif

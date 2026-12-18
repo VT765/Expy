@@ -3,9 +3,10 @@ import SwiftUI
 
 /// Home: log an entry. The big amount (with the sum above it while one is
 /// typed), Spent | Received | Transfer, the categories (or "To" accounts),
-/// then the date with HDFC | BOB | Cash, Me | Others beside a small note
-/// button (it opens the note card), the split panel when Others is picked,
-/// and the calculator pad with Save built in. The pad takes whatever height
+/// then the date with HDFC | BOB | Cash beside a small note button (it
+/// opens the note card), Me | Others, the split panel when Others is
+/// picked, and the calculator pad with Save built in. The top row shows
+/// today's spending (opens Insights) and the notification bell. The pad takes whatever height
 /// is left; nothing here raises the system keyboard over it.
 struct TapView: View {
     @Query(filter: #Predicate<ExpenseCategory> { $0.deletedAt == nil }, sort: \ExpenseCategory.order)
@@ -71,58 +72,46 @@ struct TapView: View {
 
     private var form: some View {
         VStack(spacing: 0) {
-            AmountHeader(model: model, showPad: dismissKeyboard, openInsights: openInsights).frame(height: 128)
-            KindPicker(kind: $model.kind, allowsTransfer: accounts.count > 1)
-                .padding(.horizontal, Theme.gutter)
-            Group {
+            HomeTopBar(openInsights: openInsights)
+            // The amount takes whatever height the pad leaves, so nothing sits in an empty gap.
+            AmountHeader(model: model, showPad: dismissKeyboard)
+                .frame(minHeight: 96)
+            VStack(spacing: 12) {
+                KindPicker(kind: $model.kind, allowsTransfer: accounts.count > 1)
+                    .padding(.horizontal, Theme.gutter)
                 if model.isTransfer {
                     TransferTargetRow(accounts: accounts, fromId: selectedAccount?.id, selectedId: toAccount?.id, select: selectTarget)
                 } else {
                     CategoryChipsRow(categories: shownCategories, selectedId: selected?.id, select: selectCategory)
                 }
-            }
-            .padding(.top, 14)
-            // Date, account and note: three small pills on one line.
-            HStack(spacing: 8) {
-                DateMenu(model: model)
-                if !accounts.isEmpty {
-                    AccountPicker(accounts: accounts, accountId: $accountId, selected: selectedAccount, isTransfer: model.isTransfer)
+                HomeDetailsRow(model: model, accounts: accounts, accountId: $accountId, selectedAccount: selectedAccount, openNote: openNote)
+                if model.kind == .expense && !lending {
+                    MeOthersToggle(forOthers: model.forOthers, set: model.setForOthers, expands: true)
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, Theme.gutter)
+                        .transition(.opacity)
                 }
-                Spacer(minLength: 0)
-                NoteButton(note: model.note, action: openNote)
-                    .frame(maxWidth: model.note.isEmpty ? nil : 150)
-            }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 12)
-            if model.kind == .expense && !lending {
-                MeOthersToggle(forOthers: model.forOthers, set: model.setForOthers, expands: true)
-                    .frame(minHeight: 44)
+                if let suggestion {
+                    HStack {
+                        Spacer(minLength: 0)
+                        SuggestedCategoryChip(category: suggestion, action: acceptSuggestion)
+                    }
                     .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 6)
-                    .transition(.opacity)
-            }
-            if let suggestion {
-                HStack {
-                    Spacer(minLength: 0)
-                    SuggestedCategoryChip(category: suggestion, action: acceptSuggestion)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
-                .padding(.horizontal, Theme.gutter)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                if lending {
+                    LentToField(personId: $model.lentTo, role: personRole ?? .lent)
+                        .padding(.horizontal, Theme.gutter)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                } else if model.showsOthersAmount {
+                    SplitPanel(model: model)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
-            if lending {
-                LentToField(personId: $model.lentTo, role: personRole ?? .lent)
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            } else if model.showsOthersAmount {
-                SplitPanel(model: model)
-                    .padding(.top, 4)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            Spacer(minLength: 8)
             // The pad claims the leftover height first, up to its tallest keys.
             CalcPad(model: model, keyHeight: keyHeight, canSave: canSave, save: save)
                 .padding(.horizontal, Theme.gutter)
+                .padding(.top, 16)
                 .padding(.bottom, 8)
                 .layoutPriority(1)
         }
@@ -131,6 +120,7 @@ struct TapView: View {
         }
         .animation(.snappy(duration: 0.25), value: model.showsOthersAmount)
         .animation(.snappy(duration: 0.25), value: lending)
+        .animation(.snappy(duration: 0.25), value: suggestion?.id)
     }
 
     /// A chip tap: from now on guesses only suggest.
@@ -185,7 +175,7 @@ struct TapView: View {
 
     private func openInsights() {
         dismissKeyboard()
-        router?.tab = .analytics
+        router?.tab = .insights
     }
 
 

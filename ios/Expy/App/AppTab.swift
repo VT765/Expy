@@ -1,13 +1,13 @@
-/// Bottom bar tabs, in swipe order.
+/// Bottom bar tabs, in swipe order: History · Home · Insights · Profile.
 enum AppTab: Int, CaseIterable, Hashable {
-    case history, tap, analytics, settings
+    case history, tap, insights, profile
 
     var title: String {
         switch self {
         case .history: "History"
         case .tap: "Home"
-        case .analytics: "Analytics"
-        case .settings: "Settings"
+        case .insights: "Insights"
+        case .profile: "Profile"
         }
     }
 
@@ -15,8 +15,8 @@ enum AppTab: Int, CaseIterable, Hashable {
         switch self {
         case .history: "list.bullet"
         case .tap: "house"
-        case .analytics: "chart.line.uptrend.xyaxis"
-        case .settings: "gearshape"
+        case .insights: "chart.line.uptrend.xyaxis"
+        case .profile: "person.crop.circle"
         }
     }
 }

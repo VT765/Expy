@@ -24,6 +24,9 @@ enum RecurringEngine {
                 store.addEntry(kind: r.kind, amount: r.amount, categoryId: r.categoryId, note: r.note, date: d,
                                accountId: r.accountId, toAccountId: r.toAccountId, recurringRuleId: r.id)
             }
+            let n = due.dates.count
+            NoticeLog.shared.add(.recurring, title: "\(r.note.isEmpty ? "Recurring entry" : r.note) added",
+                                 body: "\(Fmt.money(r.amount))\(n > 1 ? " × \(n)" : "") logged automatically.")
             r.nextDate = due.next
             r.updatedAt = now
             created += due.dates.count

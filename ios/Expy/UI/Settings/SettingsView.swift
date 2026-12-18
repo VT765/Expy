@@ -4,11 +4,39 @@ import SwiftUI
 /// each row its own card, title left, grey value + › right. Lives in its own tab.
 /// Quick Launch, Accounts, Security, General and Budget are on the main page;
 /// Recurring, Categories, iCloud backup and Data each open their own page.
+/// Opened from the profile sheet (pushed as `SettingsList`); this wrapper
+/// with its own stack is for debug screenshots.
 struct SettingsView: View {
     var body: some View {
-        NavigationStack {
+        NavigationStack { SettingsList() }
+    }
+
+    @ViewBuilder static func destination(_ route: SettingsRoute) -> some View {
+        switch route {
+        case .quickLaunch: QuickLaunchView()
+        case .bankMessages: BankMessagesView()
+        case .categoryBudgets: CategoryBudgetsView()
+        case .importStatement: StatementImportView()
+        case .recurring: SettingsPage(title: "Recurring") { RecurringSection() }
+        case .categories: SettingsPage(title: "Categories") { CategoriesSection() }
+        case .cloudBackup: SettingsPage(title: "iCloud Drive backup") { CloudBackupSection() }
+        case .data: SettingsPage(title: "Data") { DataSettingsSection() }
+        case .people: PeopleView()
+        }
+    }
+}
+
+/// The settings page itself; push it inside a NavigationStack.
+struct SettingsList: View {
+    @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
+
+    var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    SettingsSection(title: "Appearance") {
+                        Pills(options: Appearance.allCases.map { ($0.rawValue, $0.title) }, selection: $appearance)
+                            .padding(.vertical, 6)
+                    }
                     SettingsSection(title: "Quick Launch", hint: "Log expenses from Siri, the Action button, Back Tap or a widget without opening Expy.") {
                         SettingsLinkRow(title: "Quick Launch setup", subtitle: "Siri, Shortcuts, Action button, Back Tap, widgets", route: .quickLaunch)
                         SettingsLinkRow(title: "Bank SMS & email", subtitle: "Suggest entries from bank messages", route: .bankMessages)
@@ -36,25 +64,10 @@ struct SettingsView: View {
             #endif
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: SettingsRoute.self, destination: destination)
+            .navigationDestination(for: SettingsRoute.self) { SettingsView.destination($0) }
             .toolbar {
                 ToolbarItem(placement: .principal) { Text("Settings").font(.tTitle) }
             }
             .toolbarBackground(Theme.canvas, for: .navigationBar)
-        }
-    }
-
-    @ViewBuilder private func destination(_ route: SettingsRoute) -> some View {
-        switch route {
-        case .quickLaunch: QuickLaunchView()
-        case .bankMessages: BankMessagesView()
-        case .categoryBudgets: CategoryBudgetsView()
-        case .importStatement: StatementImportView()
-        case .recurring: SettingsPage(title: "Recurring") { RecurringSection() }
-        case .categories: SettingsPage(title: "Categories") { CategoriesSection() }
-        case .cloudBackup: SettingsPage(title: "iCloud Drive backup") { CloudBackupSection() }
-        case .data: SettingsPage(title: "Data") { DataSettingsSection() }
-        case .people: PeopleView()
-        }
     }
 }

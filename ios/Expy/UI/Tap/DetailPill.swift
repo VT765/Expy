@@ -15,7 +15,7 @@ struct DetailPill: View {
         .frame(minHeight: 44)
         .foregroundStyle(Theme.ink)
         .background(Capsule().fill(Theme.card))
-        .overlay(Capsule().strokeBorder(Theme.well))
+        .overlay { Capsule().strokeBorder(Theme.well) }
         .contentShape(.capsule)
         .fixedSize()
     }

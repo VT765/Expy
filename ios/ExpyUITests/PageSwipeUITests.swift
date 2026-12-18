@@ -13,19 +13,21 @@ final class PageSwipeUITests: XCTestCase {
     }
 
     private var tapPage: XCUIElement { app.staticTexts["How much?"] }
-    private var historyPage: XCUIElement { app.staticTexts["Expenses"] }
+    private var historyPage: XCUIElement { app.buttons["Search"] }
+
+    private func openHistory() { app.tabBars.buttons["History"].tap() }
 
     func testSwipeLeftAndRightChangesPage() {
         XCTAssertTrue(tapPage.waitForExistence(timeout: 5))
         swipe(from: 0.85, to: 0.15)
-        // The selected tab changes at once; Analytics can take a moment to draw in a debug build.
-        XCTAssertTrue(app.tabBars.buttons["Analytics"].waitForSelection(timeout: 3), "swipe left from Tap should select Analytics")
+        // The selected tab changes at once; Insights can take a moment to draw in a debug build.
+        XCTAssertTrue(app.tabBars.buttons["Insights"].waitForSelection(timeout: 3), "swipe left from Home should select Insights")
         XCTAssertTrue(app.staticTexts["Avg / day"].waitForExistence(timeout: 10), "Analytics should appear")
         XCTAssertFalse(tapPage.exists)
         swipe(from: 0.15, to: 0.85)
         XCTAssertTrue(tapPage.waitForExistence(timeout: 3), "swipe right should return to Tap")
         swipe(from: 0.15, to: 0.85)
-        XCTAssertTrue(historyPage.waitForExistence(timeout: 3), "swipe right from Tap should open History")
+        XCTAssertTrue(historyPage.waitForExistence(timeout: 3), "swipe right from Home should open History")
     }
 
     /// Types on the in-app number pad, one key at a time.
@@ -69,10 +71,10 @@ final class PageSwipeUITests: XCTestCase {
         XCTAssertTrue(tapPage.exists)
     }
 
-    /// Tapping a category in Analytics opens History filtered to it.
+    /// Tapping a category in Insights › Overview opens Insights › History filtered to it.
     func testAnalyticsCategoryOpensHistory() {
         XCTAssertTrue(tapPage.waitForExistence(timeout: 5))
-        app.tabBars.buttons["Analytics"].tap()
+        app.tabBars.buttons["Insights"].tap()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'of spending'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "Analytics lists categories")
         row.tap()
@@ -82,7 +84,8 @@ final class PageSwipeUITests: XCTestCase {
 
     func testTabBarStillWorks() {
         XCTAssertTrue(tapPage.waitForExistence(timeout: 5))
-        app.tabBars.buttons["Settings"].tap()
+        app.tabBars.buttons["Profile"].tap()
+        app.buttons["Settings"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Quick Launch setup"].waitForExistence(timeout: 3))
     }
 
@@ -130,14 +133,14 @@ final class PageSwipeUITests: XCTestCase {
         let start = pickDate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.3)),
                     withVelocity: .fast, thenHoldForDuration: 0)
-        XCTAssertTrue(app.tabBars.buttons["Analytics"].waitForSelection(timeout: 3), "the swipe should change page")
+        XCTAssertTrue(app.tabBars.buttons["Insights"].waitForSelection(timeout: 3), "the swipe should change page")
         XCTAssertFalse(app.datePickers.firstMatch.exists, "Pick date must not open from a swipe")
 
     }
 
     /// The first entry in History (entries live there now that Home has no recent list).
     private var firstHistoryRow: XCUIElement {
-        app.tabBars.buttons["History"].tap()
+        openHistory()
         return app.collectionViews.firstMatch.buttons.firstMatch
     }
 
@@ -175,7 +178,7 @@ final class PageSwipeUITests: XCTestCase {
     /// History still scrolls vertically, and its rows swipe to edit without changing page.
     func testHistoryScrollsAndRowsSwipe() throws {
         XCTAssertTrue(tapPage.waitForExistence(timeout: 5))
-        app.tabBars.buttons["History"].tap()
+        openHistory()
         let list = app.collectionViews.firstMatch
         guard list.waitForExistence(timeout: 3), list.cells.count > 3 else { throw XCTSkip("not enough history in this simulator") }
         // Swipe a fully visible entry first (not a day/category header cell).

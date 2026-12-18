@@ -38,6 +38,7 @@ struct AnalyticsView: View {
         let companyIds = Companies.ids(companyRaw)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                Text("Insights").font(.app(30, .bold)).accessibilityAddTraits(.isHeader).padding(.top, 12)
                 header(snap.range.label)
                 if !accounts.isEmpty {
                     BalancesSection(accounts: accounts, balances: snap.balances)
@@ -63,7 +64,7 @@ struct AnalyticsView: View {
             .padding(.horizontal, Theme.gutter)
             .padding(.bottom, 32)
         }
-        .scrollContentBackground(.visible)
+        .scrollContentBackground(.hidden)
         .background(Theme.canvas)
         .sheet(item: $showing) { route in
             NavigationStack {
@@ -77,11 +78,9 @@ struct AnalyticsView: View {
         }
     }
 
-    /// "Analytics" with ‹ December › beside it.
+    /// ‹ December ›: step through months.
     private func header(_ label: String) -> some View {
         HStack {
-            Text("Analytics").font(.app(30, .bold)).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
             HStack(spacing: 2) {
                 PeriodNavButton(title: "Previous month", icon: "chevron.left") { step(-1) }
                 Text(label).font(.app(14, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -89,8 +88,9 @@ struct AnalyticsView: View {
                     .disabled(offset >= 0)
             }
             .background(Capsule().fill(Theme.card))
+            Spacer(minLength: 0)
         }
-        .padding(.top, 12)
+        .padding(.top, 6)
     }
 
     /// My own spending today.

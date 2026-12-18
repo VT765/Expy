@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// "Today: ₹1,240 ›" under "How much?": my spending so far today (not money
+/// "Today ₹1,240 ›" at the top of Home: my spending so far today (not money
 /// spent on others, credits or transfers). Tap it to open the
 /// Insights tab. Reads only the last two days of entries; moves on at midnight.
 struct TodaySpentLine: View {
@@ -23,25 +23,34 @@ struct TodaySpentLine: View {
 
     var body: some View {
         Button(action: tap) {
-            HStack(spacing: 3) {
-                Text("Today: \(Fmt.money(spent))")
+            HStack(spacing: 5) {
+                Text("Today")
+                    .foregroundStyle(Theme.sub)
+                Text(Fmt.money(spent))
+                    .font(.app(14, .semibold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                Image(systemName: "chevron.right").font(.app(9, .bold))
+                Image(systemName: "chevron.right")
+                    .font(.app(11, .bold))
+                    .foregroundStyle(Theme.faint)
             }
-            .font(.app(12, .medium))
-            .foregroundStyle(Theme.faint)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 24)
+            .font(.app(14, .medium))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(Capsule().fill(Theme.card))
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .animation(.snappy, value: spent)
         .accessibilityLabel("Spent today \(Fmt.money(spent))")
         .accessibilityHint("Shows spending insights")
-            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in day = .now }
-            .onAppear { day = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshDay() }
+        .onAppear(perform: refreshDay)
     }
+
+    private func refreshDay() { day = .now }
 
     private func tap() {
         Haptics.selection()

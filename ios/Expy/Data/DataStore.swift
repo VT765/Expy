@@ -551,6 +551,14 @@ final class DataStore {
             d.updatedAt = now
             if let p = person(d.id) { d.apply(to: p) } else { context.insert(d.make()) }
         }
+        for var d in b.groups ?? [] {
+            d.updatedAt = now
+            if let g = group(d.id) { d.apply(to: g) } else { context.insert(d.make()) }
+        }
+        for var d in b.groupBills ?? [] {
+            d.updatedAt = now
+            if let x = groupBill(d.id) { d.apply(to: x) } else { context.insert(d.make()) }
+        }
         commit()
     }
 
@@ -562,7 +570,9 @@ final class DataStore {
                    settings: SettingsDTO(settings),
                    accounts: activeAccounts.map(AccountDTO.init),
                    recurring: fetch(RecurringRule.self, #Predicate { $0.deletedAt == nil }).map(RecurringRuleDTO.init),
-                   people: activePeople.map(PersonDTO.init))
+                   people: activePeople.map(PersonDTO.init),
+                   groups: activeGroups.map(GroupDTO.init),
+                   groupBills: fetch(GroupBill.self, #Predicate { $0.deletedAt == nil }).map(GroupBillDTO.init))
     }
 
     /// Deletes all entries and budgets and resets categories/settings.
@@ -572,6 +582,8 @@ final class DataStore {
         for b in fetch(Budget.self, #Predicate { $0.deletedAt == nil }) { b.deletedAt = now; b.updatedAt = now }
         for r in fetch(RecurringRule.self, #Predicate { $0.deletedAt == nil }) { r.deletedAt = now; r.updatedAt = now }
         for p in fetch(Person.self, #Predicate { $0.deletedAt == nil }) { p.deletedAt = now; p.updatedAt = now }
+        for g in fetch(ExpenseGroup.self, #Predicate { $0.deletedAt == nil }) { g.deletedAt = now; g.updatedAt = now }
+        for b in fetch(GroupBill.self, #Predicate { $0.deletedAt == nil }) { b.deletedAt = now; b.updatedAt = now }
         let defaults = Dictionary(uniqueKeysWithValues: Defaults.allCategories.map { ($0.id, ($0.order, $0)) })
         for c in fetch(ExpenseCategory.self) {
             if let (i, d) = defaults[c.id] {
@@ -593,6 +605,8 @@ final class DataStore {
         try? context.delete(model: AppSettings.self)
         try? context.delete(model: RecurringRule.self)
         try? context.delete(model: Person.self)
+        try? context.delete(model: ExpenseGroup.self)
+        try? context.delete(model: GroupBill.self)
         save()
         seedIfNeeded()
         // Photo icons no category uses any more (a converted category keeps its file for undo).
